@@ -1,0 +1,12 @@
+{
+  "name": "bigorna",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 5180 --bind 127.0.0.1",
+    "test": "node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/gpt.mjs && node test/export.mjs && node test/export.mjs --stub"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

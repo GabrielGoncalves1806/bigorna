@@ -1,0 +1,28 @@
+{"nome":"triturador","materiais":{"teal":{"cor":"#1fb5a0","rugosidade":0.5}},"animacoes":{"ligada":[
+{"alvo":"rolo","faz":"girar","eixo":"x","voltas":1,"tempo":3,"alternar":true},
+{"alvo":"mecanismo/roda","faz":"girar","eixo":"y","voltas":1,"tempo":3},
+{"alvo":"mecanismo/cubo","faz":"girar","eixo":"y","voltas":1,"tempo":3},
+{"alvo":"mecanismo/polia","faz":"girar","eixo":"y","voltas":1,"tempo":1.5}],
+"abrir":[{"alvo":"gaveta","faz":"deslizar","ate":[0,0,0.18],"modo":"ida","tempo":1}]},
+"partes":[
+{"nome":"pe","tipo":"caixa","tamanho":[0.26,0.12,0.26],"pos":[0.55,0.06,0.5],"material":"preto","chanfro":0.03,"espelhar":"x"},
+{"nome":"pe_tras","tipo":"caixa","tamanho":[0.26,0.12,0.26],"pos":[0.55,0.06,-0.5],"material":"preto","chanfro":0.03,"espelhar":"x"},
+{"nome":"base","tipo":"caixa","tamanho":[1.3,0.14,1.2],"pos":[0,0.13,0],"material":"grafite","chanfro":0.04},
+{"nome":"saia","tipo":"caixa","tamanho":[1.22,0.36,1.12],"pos":[0,0.38,0],"material":"osso","chanfro":0.05},
+{"nome":"corpo_tras","tipo":"caixa","tamanho":[1.1,0.95,0.45],"pos":[0,1.03,-0.28],"material":"grafite","chanfro":0.04},
+{"nome":"lateral","tipo":"afunilada","tamanho":[0.14,0.95,0.6],"topo":[0.14,0.3,0,-0.15],"pos":[0.48,1.03,0.22],"material":"grafite","chanfro":0.02,"espelhar":"x"},
+{"nome":"janela","tipo":"moldura","tamanho":[0.84,0.95,0.16],"parede":0.07,"pos":[0,1.02,0.3],"rot":[-17.5,0,0],"material":"laranja","chanfro":0.015},
+{"nome":"rolo","tipo":"grupo","pos":[0,0.85,0.2],"material":"metal","repetir":{"n":2,"passo":[0,0.32,-0.08]},"partes":[
+ {"nome":"eixo","tipo":"cilindro","tamanho":[0.08,0.84],"rot":[0,0,90]},
+ {"nome":"disco","tipo":"engrenagem","tamanho":[0.155,0.07],"dentes":7,"dente":0.07,"pos":[-0.3,0,0],"rot":[0,0,90],"repetir":{"n":5,"passo":[0.15,0,0]}}]},
+{"nome":"gargalo","tipo":"caixa","tamanho":[0.7,0.12,0.6],"pos":[0,1.55,-0.1],"material":"osso","chanfro":0.03},
+{"nome":"funil","tipo":"afunilada","tamanho":[0.65,0.34,0.55],"topo":[1.1,1.0],"parede":0.05,"pos":[0,1.77,-0.1],"material":"grafite","chanfro":0.05},
+{"nome":"funil_dentro","tipo":"afunilada","tamanho":[0.56,0.32,0.46],"topo":[1.01,0.91],"parede":0.02,"pos":[0,1.785,-0.1],"material":"laranja","chanfro":0.03},
+{"nome":"mecanismo","tipo":"grupo","pos":[0.56,0.95,0.1],"rot":[0,0,-90],"material":"metal","espelhar":"x","partes":[
+ {"nome":"roda","tipo":"engrenagem","tamanho":[0.2,0.05],"dentes":16,"dente":0.025,"pos":[0,0.025,0]},
+ {"nome":"cubo","tipo":"cilindro","tamanho":[0.08,0.1],"pos":[0,0.05,0],"lados":16},
+ {"nome":"polia","tipo":"cilindro","tamanho":[0.11,0.07],"pos":[-0.35,0.035,-0.3],"lados":16},
+ {"nome":"biela","tipo":"caixa","tamanho":[0.46,0.03,0.05],"pos":[-0.175,0.085,-0.15],"rot":[0,-40.6,0],"material":"aco"}]},
+{"nome":"saida","tipo":"moldura","tamanho":[0.46,0.3,0.1],"parede":0.06,"fundo":0.02,"pos":[0,0.36,0.57],"material":"teal","chanfro":0.015},
+{"nome":"gaveta","tipo":"moldura","tamanho":[0.36,0.24,0.12],"parede":0.025,"fundo":0.02,"pos":[0,0.24,0.72],"rot":[-90,0,0],"material":"metal"},
+{"nome":"cano","tipo":"curva","tamanho":[0.028],"pontos":[[0.63,0.45,0.35],[0.63,0.62,0.35],[0.63,0.65,0.1],[0.63,0.65,-0.3],[0.58,0.8,-0.35]],"material":"teal","espelhar":"x"}]}

@@ -1,0 +1,26 @@
+{"nome":"espada_lava",
+"materiais":{"bronze":{"base":"ouro","cor":"#8a6532","rugosidade":0.45},"couro":{"cor":"#3b2419","rugosidade":0.9},"ferro":{"cor":"#4a4346","rugosidade":0.5,"metalico":0.6}},
+"partes":[
+{"nome":"lamina","tipo":"grupo","pos":[0,0.72,0],"partes":[
+ {"nome":"pedra","tipo":"rachada","contorno":[[0,-0.04],[0.13,-0.02],[0.2,0.05],[0.15,0.09],[0.18,0.17],[0.13,0.2],[0.155,0.29],[0.115,0.32],[0.12,0.72],[0.175,0.8],[0.175,0.98],[0,1.24],[-0.175,0.98],[-0.175,0.8],[-0.12,0.72],[-0.115,0.32],[-0.155,0.29],[-0.13,0.2],[-0.18,0.17],[-0.15,0.09],[-0.2,0.05],[-0.13,-0.02]],"espessura":0.085,"fio":0.085,"placas":24,"fenda":0.013,"relevo":0.35,"semente":7,"material":"basalto","miolo":"lava"},
+ {"nome":"nervura","tipo":"contorno","contorno":[[0.028,0.05],[0.036,0.4],[0.03,0.76],[0,0.82],[-0.03,0.76],[-0.036,0.4],[-0.028,0.05]],"tamanho":[1,1,0.1],"material":"basalto"},
+ {"nome":"runas","tipo":"grupo","pos":[0,0.14,0.051],"material":"lava","partes":[
+  {"nome":"losango_a","tipo":"toro","tamanho":[0.016,0.003],"lados":12,"rot":[0,0,0],"pos":[0,0,0]},
+  {"nome":"raio_a","tipo":"contorno","contorno":[[-0.014,0.02],[0.004,0.02],[-0.002,0.004],[0.014,0.004],[-0.008,-0.022],[-0.002,-0.004],[-0.016,-0.004]],"tamanho":[1,1,0.005],"pos":[0,0.12,0]},
+  {"nome":"losango_b","tipo":"contorno","contorno":[[0,0.022],[0.014,0],[0,-0.022],[-0.014,0]],"tamanho":[1,1,0.005],"pos":[0,0.24,0]},
+  {"nome":"raio_b","tipo":"contorno","contorno":[[0.014,0.02],[-0.004,0.02],[0.002,0.004],[-0.014,0.004],[0.008,-0.022],[0.002,-0.004],[0.016,-0.004]],"tamanho":[1,1,0.005],"pos":[0,0.36,0]},
+  {"nome":"ponta","tipo":"contorno","contorno":[[0,0.03],[0.014,0],[0.005,-0.02],[0,-0.008],[-0.005,-0.02],[-0.014,0]],"tamanho":[1,1,0.005],"pos":[0,0.48,0]}]},
+ {"nome":"filete","tipo":"curva","tamanho":[0.008],"lados":5,"pontos":[[0.085,0.05,0.032],[0.1,0.16,0.03],[0.075,0.26,0.038],[0.082,0.36,0.034],[0.05,0.44,0.044]],"material":"bronze","espelhar":"x"}]},
+{"nome":"guarda","tipo":"grupo","pos":[0,0.66,0],"partes":[
+ {"nome":"asa","tipo":"rachada","contorno":[[0.04,-0.05],[0.1,-0.11],[0.13,-0.06],[0.19,-0.1],[0.22,-0.035],[0.3,-0.06],[0.31,0.01],[0.43,0.12],[0.3,0.085],[0.2,0.075],[0.12,0.06],[0.05,0.06]],"espessura":0.05,"fio":0.035,"placas":11,"fenda":0.014,"relevo":0.4,"semente":4,"material":"ferro","miolo":"lava","espelhar":"x"},
+ {"nome":"garra","tipo":"curva","raios":[0.022,0.016,0.003],"lados":6,"pontos":[[0.06,0.05,0],[0.22,0.095,0],[0.45,0.15,0]],"material":"ferro","espelhar":"x"},
+ {"nome":"nucleo","tipo":"afunilada","tamanho":[0.13,0.17,0.12],"topo":[0.07,0.09],"pos":[0,0.015,0],"chanfro":0.02,"material":"ferro"},
+ {"nome":"gema","tipo":"grupo","pos":[0,0,0.058],"material":"lava","partes":[{"nome":"cruz_v","tipo":"contorno","contorno":[[0,0.05],[0.012,0.012],[0.05,0],[0.012,-0.012],[0,-0.05],[-0.012,-0.012],[-0.05,0],[-0.012,0.012]],"tamanho":[1,1,0.018]}]},
+ {"nome":"aro_gema","tipo":"toro","tamanho":[0.056,0.008],"lados":8,"pos":[0,0,0.054],"material":"bronze"}]},
+{"nome":"cabo","tipo":"grupo","pos":[0,0.36,0],"partes":[
+ {"nome":"nucleo_cabo","tipo":"cilindro","tamanho":[0.03,0.42],"lados":12,"material":"lava"},
+ {"nome":"tira","tipo":"cilindro","tamanho":[0.037,0.034],"lados":10,"pos":[0,-0.18,0],"rot":[0,0,14],"material":"couro","repetir":{"n":10,"passo":[0,0.04,0]}},
+ {"nome":"anel","tipo":"cilindro","tamanho":[0.046,0.03],"lados":12,"pos":[0,0.2,0],"material":"bronze","espelhar":"y"}]},
+{"nome":"pomo","tipo":"grupo","pos":[0,0.1,0],"partes":[
+ {"nome":"corpo","tipo":"rachada","contorno":[[0.03,0.07],[0.06,0.03],[0.1,0.05],[0.085,-0.01],[0.1,-0.06],[0.045,-0.045],[0,-0.1],[-0.045,-0.045],[-0.1,-0.06],[-0.085,-0.01],[-0.1,0.05],[-0.06,0.03],[-0.03,0.07]],"espessura":0.07,"fio":0.03,"placas":8,"fenda":0.009,"semente":2,"material":"ferro","miolo":"lava"},
+ {"nome":"gema_pomo","tipo":"contorno","contorno":[[0,0.04],[0.024,0],[0,-0.04],[-0.024,0]],"tamanho":[1,1,0.09],"material":"lava"}]}]}

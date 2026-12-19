@@ -1,0 +1,21 @@
+{"nome":"teste_exportacao","materiais":{"tinta": {"cor": "#8A5A33", "rugosidade": 0.8, "metalico": 0.2}},"partes":[
+{"nome": "base", "tipo": "caixa", "tamanho": [1, 0.2, 0.6], "pos": [0, 0.1, 0], "material": "tinta", "chanfro": 0.02},
+{"nome": "corpo", "tipo": "caixa", "tamanho": [0.8, 0.5, 0.4], "pos": [0.05, 0.45, 0], "material": "osso", "borda": "redonda", "chanfro": 0.03},
+{"nome": "braco", "tipo": "grupo", "pos": [0.5, 0.6, 0.1], "rot": [20, 35, 50], "escala": [1, 1.5, 0.8], "material": "laranja", "partes": [{"nome": "haste", "tipo": "cilindro", "tamanho": [0.03, 0.4], "pos": [0, 0.2, 0]}, {"nome": "ponta", "tipo": "grupo", "pos": [0, 0.4, 0], "rot": [0, 0, 30], "partes": [{"nome": "bico", "tipo": "cone", "tamanho": [0.05, 0.1], "pos": [0, 0.05, 0], "rot": [10, 20, 30], "material": "metal"}]}]},
+{"nome": "parafuso", "tipo": "cilindro", "tamanho": [0.02, 0.03], "pos": [-0.3, 0.3, 0.31], "rot": [90, 0, 0], "material": "aco", "repetir": {"n": 3, "passo": [0.1, 0, 0]}},
+{"nome": "luz", "tipo": "led", "tamanho": [0.02], "pos": [0.2, 0.3, 0.31], "material": "led_verde"},
+{"nome": "janela", "tipo": "vidro", "tamanho": [0.2, 0.2, 0.02], "pos": [-0.1, 0.5, 0.22]},
+{"nome": "visor", "tipo": "tela", "tamanho": [0.2, 0.1, 0.01], "pos": [0.2, 0.5, 0.22]},
+{"nome": "respiro", "tipo": "grade", "tamanho": [0.2, 0.2, 0.02, 4], "pos": [0, 0.5, -0.22], "material": "grafite"},
+{"nome": "cabo", "tipo": "curva", "tamanho": [0.02], "pontos": [[0.4, 0.2, 0.3], [0.6, 0.3, 0.4], [0.6, 0.6, 0.2]], "material": "borracha"},
+{"nome": "puxada", "tipo": "extrusao", "plano": {"origem": [0, 0.7, 0], "normal": [0, 1, 0], "u": [1, 0, 0]}, "forma": {"tipo": "circulo", "r": 0.1}, "altura": 0.15, "material": "cobre"},
+{"nome": "funil", "tipo": "afunilada", "tamanho": [0.3, 0.2, 0.2], "topo": [0.5, 0.4, 0.05, 0.02], "parede": 0.02, "pos": [-0.2, 0.95, 0], "material": "laranja"},
+{"nome": "cunha", "tipo": "afunilada", "tamanho": [0.2, 0.2, 0.2], "topo": [0.2, 0.1, 0, -0.05], "chanfro": 0, "pos": [-0.8, 0.1, 0], "material": "osso"},
+{"nome": "nicho", "tipo": "moldura", "tamanho": [0.3, 0.25, 0.12], "parede": 0.03, "fundo": 0.02, "pos": [0, 0.45, 0.28], "material": "grafite"},
+{"nome": "aro", "tipo": "moldura", "tamanho": [0.2, 0.2, 0.05], "parede": 0.02, "pos": [-0.8, 0.4, 0], "material": "aco"},
+{"nome": "engre", "tipo": "engrenagem", "tamanho": [0.1, 0.03], "dentes": 10, "furo": 0.03, "pos": [0.48, 0.4, 0], "rot": [0, 0, 90], "material": "metal", "espelhar": "x"},
+{"nome": "lateral", "tipo": "grupo", "pos": [0.7, 0.2, 0.1], "rot": [10, 25, 40], "escala": [1, 1.4, 0.8], "espelhar": "x", "partes": [{"nome": "placa", "tipo": "caixa", "tamanho": [0.1, 0.2, 0.05], "pos": [0.03, 0.1, 0], "rot": [0, 30, 0], "material": "cobre"}, {"nome": "duto", "tipo": "curva", "tamanho": [0.01], "pontos": [[0, 0, 0], [0.05, 0.1, 0.05], [0.02, 0.2, 0.1]], "material": "borracha"}]},
+{"nome": "bicho", "tipo": "massa", "fusao": 0.06, "pos": [-0.6, 0.9, -0.1], "material": "madeira", "bolas": [[0, 0, 0, 0.12], [0.1, 0.08, 0.06, 0.07]], "tubos": [[[0, 0, 0, 0.06], [0, -0.2, 0.03, 0.04]]]},
+{"nome": "cadeira", "tipo": "grupo", "pos": [0, 0.5, 0.8], "rot": [35, 0, 0], "partes": [{"nome": "ombro", "tipo": "massa", "fusao": 0.04, "pos": [0.2, 0.1, 0], "material": "borracha", "tubos": [[[0, 0, 0, 0.05], [0.15, -0.1, 0, 0.03]]], "espelhar": "x"}]},
+{"nome": "arbusto", "tipo": "organico", "tamanho": [0.15, 0.1, 0.12], "pos": [0.9, 0.05, 0.6], "material": "folha_verde"}
+]}
