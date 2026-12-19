@@ -52,7 +52,8 @@ func walk(n: Node, xf: Transform3D, res: Dictionary):
 			var c := mt.albedo_color.srgb_to_linear()
 			var e := mt.emission.srgb_to_linear() if mt.emission_enabled else Color.BLACK
 			mat = {"name": mt.resource_name, "color": [c.r, c.g, c.b], "rough": mt.roughness, "metal": mt.metallic,
-				"alpha": mt.albedo_color.a, "emis": [e.r, e.g, e.b], "emisStr": mt.emission_energy_multiplier, "emisTex": mt.emission_texture != null}
+				"alpha": mt.albedo_color.a, "emis": [e.r, e.g, e.b], "emisStr": mt.emission_energy_multiplier, "emisTex": mt.emission_texture != null,
+				"tons": mt.albedo_texture != null}
 		res[String(n.name)] = {"min": [box.position.x, box.position.y, box.position.z], "max": [box.end.x, box.end.y, box.end.z],
 			"tris": tris, "mat": mat, "parent": String(n.get_parent().name) if n.get_parent() else null}
 	for c in n.get_children():

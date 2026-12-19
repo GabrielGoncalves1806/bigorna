@@ -1,5 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Bigorna</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1d21'/%3E%3Cpath transform='translate(4 4.500)' fill='%23ff7d33' d='M1 6h6v2c1.500 2.600 3.600 3.600 6 3.900V13l-2 3H8v3h12v-3h-3l-2-3v-1h3.500A4.500 4.500 0 0 0 23 7.500V6H7V5H1z'/%3E%3C/svg%3E">
 <meta name="claude:search" content="Bigorna: ferramenta de modelagem 3D por blocos feita pra IA. Gera modelos a partir de imagens de referência com um kit de peças, mostra frente, lado, topo e 3/4, corrige só o que mudou e exporta GLB, FBX e STL. Abre .glb no navegador. Interface de editor 3D em tela cheia.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -218,7 +219,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <aside class="side left" id="tree" aria-label="Hierarquia do modelo">
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
-        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
+        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
         <input class="field" id="tFind" type="search" placeholder="Buscar peça" aria-label="Buscar peça" autocomplete="off">
         <ul class="tlist" id="tlist"></ul>
         <div class="srow">
@@ -486,6 +487,18 @@ var helpers=new THREE.Group();scene.add(helpers);
 var gridObj=null,axes=new THREE.AxesHelper(.4);axes.visible=false;helpers.add(axes);
 var holder=new THREE.Group();scene.add(holder);
 
+/* Metal só aparece refletindo alguma coisa. Este estúdio existe só pro reflexo: não entra na cena nem na exportação.
+   Cada renderizador precisa do seu, porque a textura mora na placa de vídeo dele. */
+function studioEnv(R){
+  var sc=new THREE.Scene(),g=new THREE.SphereGeometry(10,24,16),p=g.attributes.position,C=[],pm=new THREE.PMREMGenerator(R);
+  for(var i=0;i<p.count;i++){var y=p.getY(i)/10,v=y>0?.42+.5*y:.42+.3*y;C.push(v*.97,v,v*1.05)}
+  g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));sc.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide})));
+  [[5,6,5,4,2.2],[-7,3,2,2,5],[2,2,-8,6,2],[0,9,0,5,5]].forEach(function(q){var m=new THREE.Mesh(new THREE.PlaneGeometry(q[3],q[4]),new THREE.MeshBasicMaterial({color:new THREE.Color(4,4,4),side:THREE.DoubleSide}));m.position.set(q[0],q[1],q[2]);m.lookAt(0,0,0);sc.add(m)});
+  var t=pm.fromScene(sc,.03).texture;pm.dispose();return t;
+}
+var ENV=studioEnv(renderer);scene.environment=ENV;
+/* só metal recebe o reflexo: o resto fica com a luz de sempre */
+function envOn(root){root.traverse(function(o){if(o.isMesh)[].concat(o.material).forEach(function(m){if(m.metalness!=null)m.envMapIntensity=m.metalness})})}
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 function applyTheme(){
   var st=cssVar('--stage')||'#1c2226';
@@ -521,7 +534,7 @@ function fitCam(){
   controls.target.copy(c);controls.update();
 }
 function setModel(obj,o){
-  stopAnim();clearHi();clearHolder();holder.add(obj);S.curObj=obj;S.kind=o.kind;S.curName=o.label;S.clips=o.clips||[];
+  stopAnim();clearHi();clearHolder();holder.add(obj);envOn(obj);S.curObj=obj;S.kind=o.kind;S.curName=o.label;S.clips=o.clips||[];
   $('badgeName').textContent=o.label;$('badgeTag').hidden=!o.example;
   applyWire();if(o.fit)fitCam();
   var b=new THREE.Box3().setFromObject(holder),tr=countTris(holder),names=[];
@@ -602,7 +615,7 @@ var off=null;
 function offRenderer(){
   if(off)return off;
   off=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-  off.setPixelRatio(1);off.setSize(512,512);off.outputEncoding=THREE.sRGBEncoding;
+  off.setPixelRatio(1);off.setSize(512,512);off.outputEncoding=THREE.sRGBEncoding;off.estudio=studioEnv(off);
   return off;
 }
 async function makeSheet(){
@@ -610,7 +623,7 @@ async function makeSheet(){
   var c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3());
   var M=Math.max(s.x,s.y,s.z,.1),half=M*.62,R=offRenderer();
   var sheet=$('sheet'),ctx=sheet.getContext('2d');
-  var oldBg=scene.background,oldHelp=helpers.visible;
+  var oldBg=scene.background,oldHelp=helpers.visible;scene.environment=R.estudio;
   scene.background=new THREE.Color('#c8ccd1').convertSRGBToLinear();helpers.visible=false;
   var views=[
     {n:'FRENTE',dir:[0,0,1],up:[0,1,0],o:1},
@@ -631,7 +644,7 @@ async function makeSheet(){
     ctx.font='600 22px monospace';ctx.fillStyle='#14181c';ctx.fillText(v.n,x+12,y+30);
     if(v.o){ctx.font='14px monospace';ctx.fillStyle='#39424b';ctx.fillText('quadro = '+f2(half*2)+' m',x+12,y+500)}
   });
-  scene.background=oldBg;helpers.visible=oldHelp;
+  scene.background=oldBg;helpers.visible=oldHelp;scene.environment=ENV;
   var blob=await new Promise(function(res){sheet.toBlob(res,'image/png')});
   return {blob:blob};
 }
@@ -701,7 +714,7 @@ function genPrompt(){
   +'\nPrimeiro meça nas imagens as proporções largura:altura:profundidade e liste as partes que você enxerga. Depois monte.\n'
   +'Responda SÓ com JSON neste formato:\n{"analise":{"proporcao_LxAxP":[x,y,z],"partes_vistas":["..."]},"nome":"...","partes":[{...}]}';
 }
-function curSpec(){ensureNames(S.spec.partes);return JSON.stringify({nome:S.spec.nome,facetado:S.spec.facetado,materiais:S.spec.materiais,animacoes:S.spec.animacoes,partes:S.spec.partes})}
+function curSpec(){ensureNames(S.spec.partes);return JSON.stringify({nome:S.spec.nome,facetado:S.spec.facetado,variar_cor:S.spec.variar_cor,materiais:S.spec.materiais,animacoes:S.spec.animacoes,partes:S.spec.partes})}
 /* Versão curta pra outra IA: ela já leu o guia nessa mesma conversa, então o kit não vai de novo. */
 function fixText(){
   return 'Corrija o modelo atual pra ficar fiel às referências, com o mesmo kit e as mesmas regras do guia que já te mandei. Se eu anexei a folha 2x2, ela é o modelo ATUAL (FRENTE, LADO, TOPO, 3/4).\n'
@@ -721,7 +734,7 @@ function progress(txt){$('prog').textContent=txt||''}
 function takeFix(data){
   var full=Array.isArray(data.partes)&&data.partes.length,pr=full?null:applyPatch(S.spec,data);
   if(pr)pr.warns.forEach(function(w){log(w,'warn')});
-  if(full||pr.n){S.sel=null;applySpec(full?{nome:data.nome||S.spec.nome,analise:S.spec.analise,materiais:data.materiais||S.spec.materiais||{},animacoes:data.animacoes||S.spec.animacoes,facetado:data.facetado!=null?data.facetado:S.spec.facetado,partes:data.partes}:pr.spec,{fit:false})}
+  if(full||pr.n){S.sel=null;applySpec(full?{nome:data.nome||S.spec.nome,analise:S.spec.analise,materiais:data.materiais||S.spec.materiais||{},animacoes:data.animacoes||S.spec.animacoes,facetado:data.facetado!=null?data.facetado:S.spec.facetado,variar_cor:data.variar_cor!=null?data.variar_cor:S.spec.variar_cor,partes:data.partes}:pr.spec,{fit:false})}
   return {any:!!(full||pr.n),n:pr?pr.n:0,warns:pr?pr.warns:[]};
 }
 async function run(kind){
@@ -748,7 +761,7 @@ async function run(kind){
       if(!data||(kind==='gen'||!(isPatch(data)||data.pronto===true))&&!(Array.isArray(data.partes)&&data.partes.length))throw {code:'invalid_json',message:'Sem lista de partes.'};
       if(kind==='gen'){
         if(data.analise&&data.analise.proporcao_LxAxP)log('Proporção lida: '+data.analise.proporcao_LxAxP.join(' × ')+' m','');
-        applySpec({nome:data.nome||$('bName').value||'maquina',analise:data.analise,materiais:data.materiais||{},animacoes:data.animacoes,facetado:data.facetado,partes:data.partes},{fit:true});
+        applySpec({nome:data.nome||$('bName').value||'maquina',analise:data.analise,materiais:data.materiais||{},animacoes:data.animacoes,facetado:data.facetado,variar_cor:data.variar_cor,partes:data.partes},{fit:true});
         log('Modelo gerado com '+data.partes.length+' partes. Confere e clica em Refinar.','ok');
       }else{
         (Array.isArray(data.diferencas)?data.diferencas:[]).slice(0,10).forEach(function(d){log('• '+String(d),'')});
@@ -948,7 +961,7 @@ function matNames(n,fn){/* fn(nome) devolve o nome a usar */
 function itemThumb(node){
   var r=buildSpec({nome:'item',partes:[JSON.parse(JSON.stringify(node))]}).root,sc=new THREE.Scene(),b=new THREE.Box3().setFromObject(r),R=offRenderer(),url='';
   if(!b.isEmpty()){
-    sc.background=new THREE.Color('#939aa4');sc.add(r,new THREE.HemisphereLight(0xffffff,0x59626e,.95));
+    envOn(r);sc.environment=R.estudio;sc.background=new THREE.Color('#939aa4');sc.add(r,new THREE.HemisphereLight(0xffffff,0x59626e,.95));
     var L=new THREE.DirectionalLight(0xffffff,1.1);L.position.set(3,5,4);sc.add(L);
     var c=b.getCenter(new THREE.Vector3()),cm=new THREE.PerspectiveCamera(30,1,.01,100);
     cm.position.copy(c).add(new THREE.Vector3(1,.75,1).normalize().multiplyScalar(Math.max(.02,b.getSize(new THREE.Vector3()).length())*2.1));cm.lookAt(c);R.render(sc,cm);
@@ -966,7 +979,7 @@ function saveItem(){
   var e=new THREE.Euler().setFromQuaternion(Q,'XYZ');putXf(n,n.espelhar?P.toArray():[0,P.y,0],[e.x,e.y,e.z].map(function(v){return v*180/Math.PI}),Sc.toArray());
   if(n.repetir&&Array.isArray(n.repetir.passo))n.repetir.passo=new THREE.Vector3().fromArray(arr3(n.repetir.passo,0)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(pm)).toArray().map(q4);
   if(n.material==null&&mat!=null)n.material=mat;
-  var fc=heirFac(S.spec,up);if(n.facetado==null&&fc!=null)n.facetado=fc;
+  OPTS.forEach(function(k){var v=heirOpt(S.spec,up,k);if(n[k]==null&&v!=null)n[k]=v});
   eachNode(n,function(q){delete q.travado});
   var mats={},an={};matNames(n,function(k){if(S.spec.materiais&&S.spec.materiais[k])mats[k]=S.spec.materiais[k];return k});
   Object.keys(S.spec.animacoes||{}).forEach(function(k){
@@ -1191,13 +1204,14 @@ function nodeMat(n){
   return new THREE.Matrix4().compose(new THREE.Vector3().fromArray(arr3(n.pos,0)),new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(r[0]),rad(r[1]),rad(r[2]))),new THREE.Vector3().fromArray(e.map(function(v){return v||1})));
 }
 function pathMat(spec,path){return nodesOn(spec,path).reduce(function(m,n){return m.multiply(nodeMat(n))},new THREE.Matrix4())}
-/* facetado que a peça recebe de cima: do grupo ou do modelo */
-function heirFac(spec,path){return nodesOn(spec,path).reduce(function(m,n){return n.facetado!=null?n.facetado:m},spec.facetado==null?null:spec.facetado)}
+/* facetado ou variar_cor que a peça recebe de cima: do grupo ou do modelo */
+function heirOpt(spec,path,k){return nodesOn(spec,path).reduce(function(m,n){return n[k]!=null?n[k]:m},spec[k]==null?null:spec[k])}
+var OPTS=['facetado','variar_cor'];
 function heirMat(spec,path){return nodesOn(spec,path).reduce(function(m,n){return n.material!=null?n.material:m},null)}
 /* Leva peças pra outro pai (null = raiz) sem tirar do lugar nem mudar a cor */
 function moveNodes(spec,nodes,dest,before){
-  var dp=dest?pathOf(spec,dest):[],inv=pathMat(spec,dp).invert(),dm=heirMat(spec,dp),df=heirFac(spec,dp),skew=false,esp=false;
-  nodes.map(function(n){var pa=pathOf(spec,n),up=pa.slice(0,-1);return {n:n,list:nodeRef(spec,pa).list,same:pathKey(up)===pathKey(dp),to:inv.clone().multiply(pathMat(spec,up)),mat:heirMat(spec,up),fac:heirFac(spec,up)}}).forEach(function(j){
+  var dp=dest?pathOf(spec,dest):[],inv=pathMat(spec,dp).invert(),dm=heirMat(spec,dp),df=OPTS.map(function(k){return heirOpt(spec,dp,k)}),skew=false,esp=false;
+  nodes.map(function(n){var pa=pathOf(spec,n),up=pa.slice(0,-1);return {n:n,list:nodeRef(spec,pa).list,same:pathKey(up)===pathKey(dp),to:inv.clone().multiply(pathMat(spec,up)),mat:heirMat(spec,up),opt:OPTS.map(function(k){return heirOpt(spec,up,k)})}}).forEach(function(j){
     var n=j.n;j.list.splice(j.list.indexOf(n),1);if(j.same)return;
     var m=j.to.clone().multiply(nodeMat(n)),P=new THREE.Vector3(),Q=new THREE.Quaternion(),Sc=new THREE.Vector3();m.decompose(P,Q,Sc);
     var back=new THREE.Matrix4().compose(P,Q,Sc),e=new THREE.Euler().setFromQuaternion(Q,'XYZ');
@@ -1205,7 +1219,7 @@ function moveNodes(spec,nodes,dest,before){
     putXf(n,P.toArray(),[e.x,e.y,e.z].map(function(v){return v*180/Math.PI}),Sc.toArray());
     if(n.repetir&&Array.isArray(n.repetir.passo))n.repetir.passo=new THREE.Vector3().fromArray(arr3(n.repetir.passo,0)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(j.to)).toArray().map(q4);
     if(n.espelhar&&j.to.elements.some(function(v,i){return Math.abs(v-(i%5?0:1))>1e-4}))esp=true;
-    if(n.facetado==null&&j.fac!==df)n.facetado=j.fac==null?false:j.fac;
+    OPTS.forEach(function(k,q){if(n[k]==null&&j.opt[q]!==df[q])n[k]=j.opt[q]==null?false:j.opt[q]});
     if(n.material==null&&JSON.stringify(j.mat)!==JSON.stringify(dm)){if(j.mat!=null)n.material=j.mat;else if(n.tipo!=='grupo')n.material='grafite'}
   });
   var list=dest?(dest.partes=dest.partes||[]):spec.partes,at=before?list.indexOf(before):-1;
@@ -1353,8 +1367,9 @@ renderer.domElement.addEventListener('pointerleave',hoverOff);
 function syncGizmo(){
   if(!tc)return;
   var o=S.sel&&!MX&&(S.mode==='orbit'||S.mode==='select')&&(S.rec!=null||!pathLocked(S.spec,S.sel))?objAt(S.sel):null;
-  if(o){tc.attach(o);tc.setMode(GIZ)}else tc.detach();
+  if(o){tc.attach(o);gizMode()}else tc.detach();
 }
+function gizMode(){if(tc){tc.setMode(GIZ);tc.setSpace(GIZ==='translate'?'world':'local')}}
 /* Grupos recolhidos, pelo endereço (nomes): mexer na ordem não pode recolher outro grupo */
 function groupAddrs(spec){var r=[];(function w(l,a){(l||[]).forEach(function(p){if(p&&p.tipo==='grupo'){r.push(a+p.nome);w(p.partes,a+p.nome+'/')}})})(spec.partes,'');return r}
 function freshTree(spec){
@@ -1500,14 +1515,22 @@ if(THREE.TransformControls){
     if(S.rec!=null){recordEnd(o);return}
     edit(function(spec,r){if(!r)return false;putXf(r.n,o.position.toArray(),eul(o),o.scale.toArray());mates.forEach(function(m){nodeRef(spec,m.p).n.pos=m.o.position.toArray().map(q4)})});
   });
+  /* O r128 desenha as setas no eixo da peça mas move no eixo do mundo: em peça girada, a seta Y empurrava em X.
+     Mover fica todo no mundo; girar e escalar, todo na peça. */
+  (function(){
+    var g=tc.children.filter(function(c){return c.picker&&c.gizmo})[0],reto=new THREE.Quaternion();if(!g)return;
+    var up=g.updateMatrixWorld;g.updateMatrixWorld=function(f){var q=this.worldQuaternion;if(this.mode==='translate')this.worldQuaternion=reto;up.call(this,f);this.worldQuaternion=q};
+  })();
   scene.add(tc);
 }
-[['gM','translate'],['gR','rotate'],['gS','scale']].forEach(function(g){$(g[0]).addEventListener('click',function(){GIZ=g[1];if(tc)tc.setMode(GIZ);['gM','gR','gS'].forEach(function(k){$(k).classList.toggle('on',k===g[0])})})});
+[['gM','translate'],['gR','rotate'],['gS','scale']].forEach(function(g){$(g[0]).addEventListener('click',function(){GIZ=g[1];gizMode();['gM','gR','gS'].forEach(function(k){$(k).classList.toggle('on',k===g[0])})})});
 XI.forEach(function(id){$(id).addEventListener('change',readXf)});
 $('nAdd').addEventListener('click',function(){var t=$('nType').value;
   if(t.indexOf('item:')===0){var it=(readList(IKEY)||[]).filter(function(d){return 'item:'+d.id===t})[0];if(it)addItem(it);return}
   var sz=NEW[t]||[.2,.2,.2];
   if(t==='rachada')return addNode({nome:'rachada_'+(++NC),tipo:'rachada',contorno:[[-.2,-.15],[.16,-.2],[.22,.08],[.05,.22],[-.18,.14]],espessura:.08,placas:9,fenda:.012,miolo:'lava',pos:[0,.2,0],material:'basalto'});
+  if(t==='aneis')return addNode({nome:'aneis_'+(++NC),tipo:'aneis',lados:10,aneis:[{y:0,raio:[.2,.16]},{y:[.12,.16],raio:.2,giro:18},{y:.32,raio:0}],pos:[0,0,0],material:$('dMat').value||'grafite'});
+  if(t==='malha')return addNode({nome:'malha_'+(++NC),tipo:'malha',pontos:[[-.16,0,-.1],[.14,0,-.14],[.18,0,.1],[-.1,0,.16],[-.14,.14,.02],[.02,.2,-.06],[.13,.13,.05],[.02,.12,.14]],pos:[0,0,0],material:$('dMat').value||'grafite'});
   if(t==='lamina')return addNode({nome:'lamina_'+(++NC),tipo:'lamina',contorno:[[-.12,.06],[.06,.15],[.13,.08],[.15,0],[.13,-.08],[.06,-.15],[-.12,-.06]],corte:'x',espessura_base:.05,espessura_fio:.002,pos:[0,.2,0],material:'aco'});
   if(t==='massa')return addNode({nome:'massa_'+(++NC),tipo:'massa',fusao:.06,bolas:[[0,0,0,.12],[.13,.05,0,.08]],tubos:[[[0,0,0,.07],[0,-.2,.02,.045]]],pos:[0,.25,0],material:$('dMat').value||'grafite'});
   addNode({nome:t+'_'+(++NC),tipo:t,tamanho:sz.slice(),pos:[0,t==='folhas'?0:(t==='esfera'||t==='toro'?sz[0]:sz[1]/2),0],material:$('dMat').value||'grafite'})});
@@ -1539,8 +1562,10 @@ function openMenu(x,y){
   if(one)item('Renomear','',function(){$('xName').focus();$('xName').select()});
   item('Duplicar','',dupSel);
   item(ps.every(function(p){return nodeRef(S.spec,p).n.travado})?'Destravar':'Travar','L',toggleLock);
-  var fa=ps.every(function(p){var f=heirFac(S.spec,p);return f!=null&&f!==false});
-  item(fa?'Suavizar':'Deixar facetado','',function(){edit(function(spec){ps.forEach(function(p){var n=nodeRef(spec,p).n;delete n.facetado;var h=heirFac(spec,p),on=h!=null&&h!==false;if(on===fa)n.facetado=!fa})})},lk);
+  [['facetado','Deixar facetado','Suavizar'],['variar_cor','Variar a cor das faces','Cor única']].forEach(function(q){
+    var liga=function(v){return v!=null&&v!==false&&v!==0},fa=ps.every(function(p){return liga(heirOpt(S.spec,p,q[0]))});
+    item(fa?q[2]:q[1],'',function(){edit(function(spec){ps.forEach(function(p){var n=nodeRef(spec,p).n;delete n[q[0]];if(liga(heirOpt(spec,p,q[0]))===fa)n[q[0]]=!fa})})},lk);
+  });
   item('Animar','',function(){showTab('anim')});
   item(one?'Salvar como item':'Agrupar e salvar como item','',saveItem,!one&&lk);
   el('hr');
@@ -1860,7 +1885,7 @@ async function gptRun(fix){
     var r=await gptCall(task,imgs),d=r.data;
     if(!fix){
       if(!Array.isArray(d.partes)||!d.partes.length)throw {message:'a resposta veio sem peças. Tenta de novo.'};
-      S.sel=null;applySpec({nome:d.nome||'modelo_gpt',analise:d.analise,materiais:d.materiais||{},animacoes:d.animacoes,facetado:d.facetado,partes:d.partes},{fit:true});
+      S.sel=null;applySpec({nome:d.nome||'modelo_gpt',analise:d.analise,materiais:d.materiais||{},animacoes:d.animacoes,facetado:d.facetado,variar_cor:d.variar_cor,partes:d.partes},{fit:true});
       G.de=S.spec.nome;G.ref={ask:ask,imgs:refs,falas:[]};drawImgs();
       talk('Pronto: '+S.spec.nome+', '+$('sTris').textContent+' triângulos. Se algo ficou ruim, escreve em Corrigir.','',r.info);
     }else{

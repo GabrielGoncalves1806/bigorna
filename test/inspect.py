@@ -18,7 +18,7 @@ def read():
             if b:
                 g = lambda k: b.inputs[k].default_value
                 mat.update(color=list(g("Base Color"))[:3], rough=g("Roughness"), metal=g("Metallic"),
-                           alpha=g("Alpha"), emis=list(g("Emission Color"))[:3], emisStr=g("Emission Strength"), emisTex=b.inputs["Emission Color"].is_linked)
+                           alpha=g("Alpha"), emis=list(g("Emission Color"))[:3], emisStr=g("Emission Strength"), emisTex=b.inputs["Emission Color"].is_linked, tons=b.inputs["Base Color"].is_linked)
         # volta pro eixo da ferramenta (Y pra cima)
         res[o.name] = {"min": [min(v.x for v in vs), min(v.z for v in vs), min(-v.y for v in vs)],
                        "max": [max(v.x for v in vs), max(v.z for v in vs), max(-v.y for v in vs)],

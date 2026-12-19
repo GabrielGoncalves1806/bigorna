@@ -2,7 +2,7 @@
 // Uso: node test/export.mjs [pagina.html] [--stub]   (--stub finge o claude.ai, que recusa .glb e .fbx soltos)
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -46,7 +46,7 @@ try {
       const M = m.material;
       res.push({ name: m.name, min: b.min.toArray(), max: b.max.toArray(), parent: m.parent.name,
         tris: (m.geometry.index ? m.geometry.index.count : p.count) / 3,
-        mat: { name: M.name, color: M.color.toArray(), rough: M.roughness, metal: M.metalness, alpha: M.transparent ? M.opacity : 1, emis: M.emissive.toArray(), emisStr: M.emissiveIntensity } });
+        mat: { name: M.name, tons: !!M.map, color: M.color.toArray(), rough: M.roughness, metal: M.metalness, alpha: M.transparent ? M.opacity : 1, emis: M.emissive.toArray(), emisStr: M.emissiveIntensity } });
     });
     return res;
   });
@@ -110,7 +110,11 @@ const files = readdirSync(out).filter(f => /\.(glb|fbx)$/.test(f)).map(f => reso
 if (files.length) {
   execFileSync(BLENDER, ['-b', '--factory-startup', '-P', resolve(here, 'inspect.py'), '--', resolve(out, 'blender.json'), ...files], { stdio: 'pipe' });
   const godot = resolve(out, 'godot.json');
-  execFileSync(process.env.GODOT || 'godot', ['--headless', '-s', resolve(here, 'inspect.gd'), '--', godot, ...files], { stdio: 'pipe', cwd: out, timeout: 60000 });
+// GLB com textura lido direto por script derruba o Godot 4.7 em modo headless; importar como o editor faz funciona, e é o caminho real
+  const proj = resolve(out, 'projeto'), gd = a => execFileSync(process.env.GODOT || 'godot', ['--headless', '--path', proj, ...a], { stdio: 'pipe', timeout: 120000 });
+  mkdirSync(proj); writeFileSync(resolve(proj, 'project.godot'), 'config_version=5\n[application]\nconfig/name="teste"\n');
+  const paraGodot = files.map(f => { if (!f.endsWith('.glb')) return f; copyFileSync(f, resolve(proj, 'modelo.glb')); return 'res://modelo.glb' });
+  gd(['--import']); gd(['-s', resolve(here, 'inspect.gd'), '--', godot, ...paraGodot]);
   const got = { ...JSON.parse(readFileSync(resolve(out, 'blender.json'), 'utf8')), ...JSON.parse(readFileSync(godot, 'utf8')) };
   const far = (a, b, t) => a.some((v, i) => Math.abs(v - b[i]) > t);
   for (const [way, r] of Object.entries(got)) {
@@ -125,7 +129,9 @@ if (files.length) {
       if (g.parent !== e.parent) bad(`${way}: ${e.name} pai ${g.parent}, esperava ${e.parent}`);
       if (!g.mat) { bad(`${way}: ${e.name} sem material`); continue }
       if (g.mat.name !== e.mat.name) bad(`${way}: ${e.name} material ${g.mat.name}`);
-      if (far(g.mat.color, e.mat.color, .01)) bad(`${way}: ${e.name} cor ${g.mat.color.map(v => v.toFixed(3))} vs ${e.mat.color.map(v => v.toFixed(3))}`);
+      if (e.mat.tons && !way.includes('fbx')) { if (!g.mat.tons) bad(`${way}: ${e.name} perdeu os tons por face`) }
+      // com textura de tons, o Blender guarda a cor num nó à parte; no Godot ela continua no material
+      if (!(e.mat.tons && way === 'glb') && far(g.mat.color, e.mat.color, .01)) bad(`${way}: ${e.name} cor ${g.mat.color.map(v => v.toFixed(3))} vs ${e.mat.color.map(v => v.toFixed(3))}`);
       // O importador de FBX do Godot 4.7 ignora estes três até em FBX exportado pelo próprio Blender. Pra Godot, usar GLB.
       for (const k of way === 'godot_fbx' ? [] : ['rough', 'metal', 'alpha']) if (Math.abs(g.mat[k] - e.mat[k]) > .02) bad(`${way}: ${e.name} ${k} ${g.mat[k].toFixed(3)} vs ${e.mat[k]}`);
       const em = (c, s) => c.map(v => v * s);

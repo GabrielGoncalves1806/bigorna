@@ -148,6 +148,13 @@ try {
   const da = find(s, 'a').pos[1] - .1, db = find(s, 'b').pos[1] - .1;
   is(da > .02 && Math.abs(da - db) < 1e-3, 'arrastar move a seleção inteira junto', [da, db]);
 
+  console.log('eixos do mover');
+  for (const [nome, peca] of [['peça deitada', { nome: 'x', tipo: 'cilindro', tamanho: [.08, .4], pos: [0, .6, 0], rot: [0, 0, 90] }], ['dentro de grupo girado', { nome: 'g', tipo: 'grupo', pos: [0, .6, 0], rot: [0, 0, 90], partes: [{ nome: 'x', tipo: 'caixa', tamanho: [.2, .2, .2] }] }]]) for (const [cor, e] of [['X', [1, 0, 0]], ['Y', [0, 1, 0]]]) {
+    await apply({ nome: 'eixo', partes: [{ nome: 'chao', tipo: 'caixa', tamanho: [2, .05, 2], pos: [0, .025, 0] }, peca] }); await page.click('#tFit'); await frame(); await pick('x'); const on0 = await page.evaluate(() => __root.getObjectByName('x').getWorldPosition(new THREE.Vector3()).toArray());
+    await pull('x', e); const dif = await page.evaluate(a => { __root.updateMatrixWorld(true); return __root.getObjectByName('x').getWorldPosition(new THREE.Vector3()).toArray().map((v, i) => v - a[i]) }, on0), k = e.indexOf(1); is(dif[k] > .02 && dif.every((v, i) => i === k || Math.abs(v) < 1e-3), `${nome}: seta ${cor} anda em ${cor}`, dif);
+  }
+  is((await page.$eval('link[rel=icon]', l => l.href)).startsWith('data:image/svg+xml') && await page.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r(i.width > 0); i.onerror = () => r(false); i.src = document.querySelector('link[rel=icon]').href })), 'aba do navegador tem ícone');
+
   console.log('clicar direto na peça');
   await apply(readFileSync(resolve(here, '../exemplos/pulverizador_v3.spec.json'), 'utf8')); await page.click('#tFit'); await frame(); await page.mouse.click(700, 860); await frame();
   // um ponto da tela em que a peça pedida é mesmo a primeira coisa na frente da câmera

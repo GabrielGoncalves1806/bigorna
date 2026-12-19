@@ -16,7 +16,9 @@ function criar(THREE){
         v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();
         var h=v.y*.5+.5,l=1.1*Math.max(0,v.dot(d1))+.35*Math.max(0,v.dot(d2)),er=e.r*ei,eg=e.g*ei,eb=e.b*ei;
         if(map){var q=Math.min(map.width-1,Math.max(0,Math.floor(g.attributes.uv.getX(i)*map.width)))*4,f=function(c){return Math.pow(map.data[q+c]/255,2.2)};er*=f(0);eg*=f(1);eb*=f(2)}
-        C[i*3]=m.color.r*k*(l+.95*(.1+.9*h))+er;C[i*3+1]=m.color.g*k*(l+.95*(.12+.88*h))+eg;C[i*3+2]=m.color.b*k*(l+.95*(.16+.84*h))+eb;
+        var cr=1,cg=1,cb=1,tm=m.map&&m.map.image;
+        if(tm){var tq=(Math.min(tm.height-1,Math.floor(g.attributes.uv.getY(i)*tm.height))*tm.width+Math.min(tm.width-1,Math.floor(g.attributes.uv.getX(i)*tm.width)))*4,tf=function(c){return Math.pow(tm.data[tq+c]/255,2.2)};cr=tf(0);cg=tf(1);cb=tf(2)}
+        C[i*3]=cr*m.color.r*k*(l+.95*(.1+.9*h))+er;C[i*3+1]=cg*m.color.g*k*(l+.95*(.12+.88*h))+eg;C[i*3+2]=cb*m.color.b*k*(l+.95*(.16+.84*h))+eb;
       }
       L.push({P:P,C:C,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
     });

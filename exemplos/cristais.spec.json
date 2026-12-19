@@ -1,0 +1,8 @@
+{"nome":"cristais","variar_cor":0.45,
+"materiais":{"cristal":{"cor":"#7fd8f2","rugosidade":0.2,"emissivo":"#14506e","intensidade_emissiva":0.6},"rocha_clara":{"cor":"#8d8f96","rugosidade":0.95}},
+"partes":[
+ {"nome":"pedra","tipo":"malha","material":"rocha_clara","semente":4,"pontos":[[-0.5,0,-0.2],[-0.3,0,0.38],[0.15,0,0.46],[0.52,0,0.15],[0.4,0,-0.34],[-0.1,0,-0.45],[-0.42,0.2,0.05],[-0.1,0.27,0.28],[0.3,0.22,0.22],[0.36,0.17,-0.18],[-0.08,0.3,-0.22]]},
+ {"nome":"cristal_alto","tipo":"aneis","lados":6,"pos":[0,0.15,0],"rot":[0,10,-6],"material":"cristal","semente":1,"aneis":[{"y":0,"raio":0.1},{"y":[0.55,0.6,0.52],"raio":0.15},{"y":0.84,"raio":0,"centro":[0.03,0]}]},
+ {"nome":"cristal_lado","tipo":"aneis","lados":6,"pos":[0.16,0.12,0.06],"rot":[8,0,-32],"material":"cristal","semente":2,"aneis":[{"y":0,"raio":0.07},{"y":[0.34,0.3],"raio":0.1},{"y":0.52,"raio":0}]},
+ {"nome":"cristal_tras","tipo":"aneis","lados":5,"pos":[-0.16,0.12,-0.04],"rot":[-12,0,28],"material":"cristal","semente":3,"aneis":[{"y":0,"raio":0.06},{"y":[0.28,0.24],"raio":0.085},{"y":0.43,"raio":0}]},
+ {"nome":"gema_solta","tipo":"malha","pos":[0.42,0,0.36],"rot":[0,30,0],"material":"cristal","semente":5,"pontos":[[0,0,0],[0.07,0.05,0],[0,0.05,0.07],[-0.07,0.05,0],[0,0.05,-0.07],[0,0.13,0]]}]}

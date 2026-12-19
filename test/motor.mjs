@@ -55,6 +55,20 @@ console.log('facetado');
   is(h.join() === 'true,false,false,true', 'no modelo vale pra tudo, e grupo ou peça podem sair', h);
   const M = Motor.criar(T), r = M.applyPatch({ partes: [co()] }, { facetado: true }); is(M.isPatch({ facetado: true }) && r.n === 1 && r.spec.facetado === true, 'correção liga no modelo inteiro');
 }
+console.log('formas livres');
+{
+  const AN = o => ({ nome: 'n', tipo: 'aneis', lados: 14, aneis: [{ y: .1, raio: .4 }, { y: [-.06, .06], raio: [.66, .55] }, { y: [0, .11], raio: [.65, .54] }, { y: [.3, .36], raio: [.4, .36], giro: 13 }, { y: .62, raio: 0 }], ...o }), bom = q => { const a = q.g && arestas(q.g); return !!a && a.vol > 0 && !a.abertas && !q.w.some(w => /ignorad|buraco/.test(w)) };
+  const a = malha(AN()), p = a.g.attributes.position, R = []; for (let i = 0; i < p.count; i++) if (p.getY(i) < -.059) R.push(Math.hypot(p.getX(i), p.getZ(i)));
+  is(bom(a) && R.every(r => Math.abs(r - .66) < 1e-5) && new Set(R.map((_, i) => i)).size >= 7, 'anéis: lista em volta vira ponta, e a forma fecha', R.length);
+  is(bom(malha(AN({ aneis: [...AN().aneis].reverse() }))), 'de cima pra baixo também sai com a frente pra fora'); is(bom(malha(AN({ lados: 3, aneis: [{ y: 0, raio: .1 }, { y: .5, raio: .2, centro: [.1, 0] }] }))), '3 lados, torto e sem bico');
+  const cubo = [0, 1].flatMap(x => [0, 1].flatMap(y => [0, 1].map(z => [x, y, z]))), h = malha({ nome: 'c', tipo: 'malha', pontos: [...cubo, [.5, .5, .5]] }); is(bom(h) && Math.abs(arestas(h.g).vol - 1) < 1e-6 && h.g.attributes.position.count === 36, 'malha sem faces embrulha: cubo dá volume 1 e ignora o ponto de dentro', arestas(h.g));
+  let s = 9; const r = () => (s = s * 16807 % 2147483647) / 2147483647, ruins = []; for (let k = 0; k < 60; k++) { const P = Array.from({ length: 4 + k }, () => [r() - .5, r() * .6, r() - .5]), q = malha({ nome: 'p', tipo: 'malha', pontos: P }); if (!bom(q)) { ruins.push(k); continue } const g = q.g.attributes.position, t = [0, 1, 2].map(() => new T.Vector3()); for (let i = 0; i < g.count; i += 3) { t.forEach((v, j) => v.fromBufferAttribute(g, i + j)); const n = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])).normalize(); if (P.some(v => n.dot(new T.Vector3(...v).sub(t[0])) > 1e-5)) { ruins.push(k); break } } } is(!ruins.length, '60 nuvens de pontos: casca fechada com tudo dentro', ruins);
+  const F = [[0, 1, 2, 3], [0, 4, 1], [1, 4, 2], [3, 2, 4], [0, 3, 4]], B = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [0, 1, 0]]; is(bom(malha({ nome: 'm', tipo: 'malha', pontos: B, faces: F })), 'malha com faces desviradas de qualquer jeito sai certa'); is(malha({ nome: 'm', tipo: 'malha', pontos: B, faces: F.slice(1) }).w.some(w => /buraco/.test(w)), 'face faltando avisa');
+  is([{ tipo: 'aneis' }, { tipo: 'malha', pontos: [[0, 0, 0]] }, { tipo: 'malha', pontos: [[0, 0, 0], [1, 0, 0], [0, 0, 1], [1, 0, 1]] }, { tipo: 'malha', pontos: B, faces: [[0, 1, 9]] }].every(o => malha({ nome: 'x', ...o }).w.some(w => /ignorada/.test(w))), 'entrada errada vira aviso');
+  const V = malha(AN({ variar_cor: .6 })), u = V.g.attributes.uv, tons = new Set(); let liso = true; for (let i = 0; i < u.count; i += 3) { tons.add(u.getX(i).toFixed(4)); if (u.getX(i) !== u.getX(i + 1) || u.getX(i) !== u.getX(i + 2)) liso = false } is(liso && tons.size > 20 && V.l[0].material.map, 'variar_cor: um tom por triângulo', tons.size);
+  const L2 = malha([AN({ nome: 'a' }), AN({ nome: 'b', variar_cor: false }), AN({ nome: 'c', variar_cor: .2 })], { variar_cor: .5 }).l.map(m => !!m.material.map); is(L2.join() === 'true,false,true', 'no modelo vale pra tudo, e a peça pode sair');
+  const m = monta({ partes: [AN({ nome: 'a', variar_cor: .5 }), AN({ nome: 'b', material: 'madeira', variar_cor: .5 })] }), { j } = lerGlb(m.M.toGlb(m.root, [])); is(j.images.length === 1 && j.materials.every(q => q.pbrMetallicRoughness.baseColorTexture) && j.meshes.every(q => q.primitives[0].attributes.TEXCOORD_0 != null), 'GLB leva uma textura só, dividida entre os materiais');
+}
 is(/"lamina"/.test(Guia.criar(Motor.criar(T)).KIT) && /"facetado"/.test(Guia.criar(Motor.criar(T)).KIT), 'guia ensina os dois');
 
 console.log('exemplos');

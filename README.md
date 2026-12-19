@@ -6,10 +6,11 @@ Dá pra usar de dois jeitos, com o mesmo motor: pela **interface web** ou como *
 
 ![Interface da Bigorna com um pulverizador industrial](docs/interface.png)
 
-| | | | |
-|---|---|---|---|
-| ![Bancada espacial](docs/bancada_espacial.jpg) | ![Machado](docs/machado.jpg) | ![Pulverizador](docs/pulverizador_v3.jpg) | ![Pinheiro low poly](docs/pinheiro_lowpoly.jpg) |
-| ![Espada de lava](docs/espada_lava.jpg) | ![Sofá](docs/sofa.jpg) | ![Capivara guerreira](docs/capivara.jpg) | ![Faca](docs/faca.jpg) |
+| | | |
+|---|---|---|
+| ![Pinheiro low poly](docs/pinheiro_lowpoly.jpg) | ![Machado](docs/machado.jpg) | ![Pulverizador](docs/pulverizador_v3.jpg) |
+| ![Bancada espacial](docs/bancada_espacial.jpg) | ![Espada de lava](docs/espada_lava.jpg) | ![Cristais](docs/cristais.jpg) |
+| ![Sofá](docs/sofa.jpg) | ![Capivara guerreira](docs/capivara.jpg) | ![Faca](docs/faca.jpg) |
 
 As specs dessas imagens estão em [`exemplos/`](exemplos).
 
@@ -88,10 +89,13 @@ E uma correção traz só o que muda. O endereço é o nome da peça (`grupo/pec
 {"mudar":{"assento":{"estufamento":0.8}},"remover":["pe_tras"],"adicionar":[{"em":"","partes":[]}]}
 ```
 
-Dois que mudam bastante o resultado:
+Forma livre, quando as peças prontas não bastam:
 
+- **`aneis`:** camadas de baixo pra cima. `raio` e `y` aceitam lista, que se repete em volta: `"raio":[0.6,0.5]` já faz pontas. Serve pra copa, cristal, vaso, tronco.
+- **`malha`:** ponto a ponto. Só com `pontos`, vira uma casca convexa (pedra, gema); com `faces`, qualquer forma.
 - **`lamina`:** silhueta que afina da `espessura_base` até a `espessura_fio`. `"corte":"x"` afia um lado (machado, faca); sem `corte`, o contorno todo (espada).
-- **`"facetado": true`** na peça, no grupo ou na raiz da spec: low poly, cada triângulo chapado e levemente torto (pinheiro, pedra, cristal).
+
+Low poly, na peça, no grupo ou na raiz da spec: **`"facetado": true`** deixa cada triângulo chapado, e **`"variar_cor": true`** dá um tom diferente pra cada face (no GLB; o FBX não leva).
 
 Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no botão **Copiar guia** ou na ferramenta `guia`.
 

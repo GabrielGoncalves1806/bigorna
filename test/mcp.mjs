@@ -24,7 +24,7 @@ try {
   is(/"almofada"/.test(txt(await usa('guia'))) && /REGRAS/.test(txt(await usa('guia'))), 'guia traz KIT e RULES com almofada');
   const ex = JSON.parse(txt(await usa('listar_exemplos'))); is(ex.some(e => e.nome === 'sofa') && ex.length >= 7, 'lista exemplos', ex);
   const sofa = JSON.parse(txt(await usa('pegar_exemplo', { nome: 'sofa' }))); is(sofa.partes.some(p => p.tipo === 'almofada'), 'pega exemplo');
-  const pn = JSON.parse(txt(await usa('pegar_exemplo', { nome: 'pinheiro_lowpoly' }))), fx = JSON.parse(txt(await usa('aplicar_patch', { spec: pn, patch: { facetado: false } }), 1)); is(pn.facetado === true && fx.facetado === false && /"lamina"/.test(txt(await usa('guia'))), 'lamina e facetado chegam pelo MCP');
+  const pn = JSON.parse(txt(await usa('pegar_exemplo', { nome: 'pinheiro_lowpoly' }))), fx = JSON.parse(txt(await usa('aplicar_patch', { spec: pn, patch: { facetado: true, variar_cor: false } }), 1)); is(pn.variar_cor > 0 && fx.facetado === true && fx.variar_cor === false && /"lamina"/.test(txt(await usa('guia'))), 'lamina, facetado e variar_cor chegam pelo MCP');
   is((await usa('pegar_exemplo', { nome: '../package' })).isError, 'nome inválido não lê arquivo de fora');
   const c = await usa('criar_modelo', { spec: sofa }), r = JSON.parse(txt(c)), b = Buffer.from(c.content[1].resource.blob, 'base64');
   is(b.subarray(0, 4).toString() === 'glTF' && b.readUInt32LE(8) === b.length && b.length === r.glb.bytes && r.resumo.triangulos > 1000, 'criar_modelo devolve GLB com magic glTF', r);

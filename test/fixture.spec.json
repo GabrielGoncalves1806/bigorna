@@ -20,5 +20,7 @@
 {"nome": "arbusto", "tipo": "organico", "tamanho": [0.15, 0.1, 0.12], "pos": [0.9, 0.05, 0.6], "material": "folha_verde"},
 {"nome":"estofado","tipo":"almofada","tamanho":[0.5,0.16,0.4],"estufamento":0.6,"pos":[-1.5,0.2,0],"rot":[0,25,0],"material":"tecido"},
 {"nome":"fio","tipo":"lamina","contorno":[[0,0.1],[0.15,0.2],[0.2,0.12],[0.22,0],[0.2,-0.12],[0.15,-0.2],[0,-0.1]],"corte":"x","espessura_base":0.05,"espessura_fio":0.004,"pos":[1.5,0.4,0],"rot":[0,30,10],"material":"aco"},
-{"nome":"pinho","tipo":"cone","tamanho":[0.3,0.6],"lados":8,"facetado":true,"pos":[2,0.4,0],"material":"folha_verde"}
+{"nome":"pinho","tipo":"cone","tamanho":[0.3,0.6],"lados":8,"facetado":true,"pos":[2,0.4,0],"material":"folha_verde"},
+{"nome":"camada","tipo":"aneis","lados":14,"pos":[2.8,0.3,0],"rot":[0,20,5],"material":"folha_clara","variar_cor":0.6,"aneis":[{"y":0.1,"raio":0.4},{"y":[-0.06,0.06],"raio":[0.66,0.55]},{"y":[0,0.11],"raio":[0.65,0.54]},{"y":[0.3,0.36],"raio":[0.4,0.36],"giro":13},{"y":0.62,"raio":0}]},
+{"nome":"gema","tipo":"malha","pos":[3.8,0.2,0],"material":"cobre","pontos":[[0,0,0],[0.2,0.15,0],[0,0.15,0.2],[-0.2,0.15,0],[0,0.15,-0.2],[0,0.4,0]]}
 ]}
