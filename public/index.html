@@ -218,7 +218,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <aside class="side left" id="tree" aria-label="Hierarquia do modelo">
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
-        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
+        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
         <input class="field" id="tFind" type="search" placeholder="Buscar peça" aria-label="Buscar peça" autocomplete="off">
         <ul class="tlist" id="tlist"></ul>
         <div class="srow">
@@ -701,7 +701,7 @@ function genPrompt(){
   +'\nPrimeiro meça nas imagens as proporções largura:altura:profundidade e liste as partes que você enxerga. Depois monte.\n'
   +'Responda SÓ com JSON neste formato:\n{"analise":{"proporcao_LxAxP":[x,y,z],"partes_vistas":["..."]},"nome":"...","partes":[{...}]}';
 }
-function curSpec(){ensureNames(S.spec.partes);return JSON.stringify({nome:S.spec.nome,materiais:S.spec.materiais,animacoes:S.spec.animacoes,partes:S.spec.partes})}
+function curSpec(){ensureNames(S.spec.partes);return JSON.stringify({nome:S.spec.nome,facetado:S.spec.facetado,materiais:S.spec.materiais,animacoes:S.spec.animacoes,partes:S.spec.partes})}
 /* Versão curta pra outra IA: ela já leu o guia nessa mesma conversa, então o kit não vai de novo. */
 function fixText(){
   return 'Corrija o modelo atual pra ficar fiel às referências, com o mesmo kit e as mesmas regras do guia que já te mandei. Se eu anexei a folha 2x2, ela é o modelo ATUAL (FRENTE, LADO, TOPO, 3/4).\n'
@@ -721,7 +721,7 @@ function progress(txt){$('prog').textContent=txt||''}
 function takeFix(data){
   var full=Array.isArray(data.partes)&&data.partes.length,pr=full?null:applyPatch(S.spec,data);
   if(pr)pr.warns.forEach(function(w){log(w,'warn')});
-  if(full||pr.n){S.sel=null;applySpec(full?{nome:data.nome||S.spec.nome,analise:S.spec.analise,materiais:data.materiais||S.spec.materiais||{},animacoes:data.animacoes||S.spec.animacoes,partes:data.partes}:pr.spec,{fit:false})}
+  if(full||pr.n){S.sel=null;applySpec(full?{nome:data.nome||S.spec.nome,analise:S.spec.analise,materiais:data.materiais||S.spec.materiais||{},animacoes:data.animacoes||S.spec.animacoes,facetado:data.facetado!=null?data.facetado:S.spec.facetado,partes:data.partes}:pr.spec,{fit:false})}
   return {any:!!(full||pr.n),n:pr?pr.n:0,warns:pr?pr.warns:[]};
 }
 async function run(kind){
@@ -748,7 +748,7 @@ async function run(kind){
       if(!data||(kind==='gen'||!(isPatch(data)||data.pronto===true))&&!(Array.isArray(data.partes)&&data.partes.length))throw {code:'invalid_json',message:'Sem lista de partes.'};
       if(kind==='gen'){
         if(data.analise&&data.analise.proporcao_LxAxP)log('Proporção lida: '+data.analise.proporcao_LxAxP.join(' × ')+' m','');
-        applySpec({nome:data.nome||$('bName').value||'maquina',analise:data.analise,materiais:data.materiais||{},animacoes:data.animacoes,partes:data.partes},{fit:true});
+        applySpec({nome:data.nome||$('bName').value||'maquina',analise:data.analise,materiais:data.materiais||{},animacoes:data.animacoes,facetado:data.facetado,partes:data.partes},{fit:true});
         log('Modelo gerado com '+data.partes.length+' partes. Confere e clica em Refinar.','ok');
       }else{
         (Array.isArray(data.diferencas)?data.diferencas:[]).slice(0,10).forEach(function(d){log('• '+String(d),'')});
@@ -966,6 +966,7 @@ function saveItem(){
   var e=new THREE.Euler().setFromQuaternion(Q,'XYZ');putXf(n,n.espelhar?P.toArray():[0,P.y,0],[e.x,e.y,e.z].map(function(v){return v*180/Math.PI}),Sc.toArray());
   if(n.repetir&&Array.isArray(n.repetir.passo))n.repetir.passo=new THREE.Vector3().fromArray(arr3(n.repetir.passo,0)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(pm)).toArray().map(q4);
   if(n.material==null&&mat!=null)n.material=mat;
+  var fc=heirFac(S.spec,up);if(n.facetado==null&&fc!=null)n.facetado=fc;
   eachNode(n,function(q){delete q.travado});
   var mats={},an={};matNames(n,function(k){if(S.spec.materiais&&S.spec.materiais[k])mats[k]=S.spec.materiais[k];return k});
   Object.keys(S.spec.animacoes||{}).forEach(function(k){
@@ -1190,11 +1191,13 @@ function nodeMat(n){
   return new THREE.Matrix4().compose(new THREE.Vector3().fromArray(arr3(n.pos,0)),new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(r[0]),rad(r[1]),rad(r[2]))),new THREE.Vector3().fromArray(e.map(function(v){return v||1})));
 }
 function pathMat(spec,path){return nodesOn(spec,path).reduce(function(m,n){return m.multiply(nodeMat(n))},new THREE.Matrix4())}
+/* facetado que a peça recebe de cima: do grupo ou do modelo */
+function heirFac(spec,path){return nodesOn(spec,path).reduce(function(m,n){return n.facetado!=null?n.facetado:m},spec.facetado==null?null:spec.facetado)}
 function heirMat(spec,path){return nodesOn(spec,path).reduce(function(m,n){return n.material!=null?n.material:m},null)}
 /* Leva peças pra outro pai (null = raiz) sem tirar do lugar nem mudar a cor */
 function moveNodes(spec,nodes,dest,before){
-  var dp=dest?pathOf(spec,dest):[],inv=pathMat(spec,dp).invert(),dm=heirMat(spec,dp),skew=false,esp=false;
-  nodes.map(function(n){var pa=pathOf(spec,n),up=pa.slice(0,-1);return {n:n,list:nodeRef(spec,pa).list,same:pathKey(up)===pathKey(dp),to:inv.clone().multiply(pathMat(spec,up)),mat:heirMat(spec,up)}}).forEach(function(j){
+  var dp=dest?pathOf(spec,dest):[],inv=pathMat(spec,dp).invert(),dm=heirMat(spec,dp),df=heirFac(spec,dp),skew=false,esp=false;
+  nodes.map(function(n){var pa=pathOf(spec,n),up=pa.slice(0,-1);return {n:n,list:nodeRef(spec,pa).list,same:pathKey(up)===pathKey(dp),to:inv.clone().multiply(pathMat(spec,up)),mat:heirMat(spec,up),fac:heirFac(spec,up)}}).forEach(function(j){
     var n=j.n;j.list.splice(j.list.indexOf(n),1);if(j.same)return;
     var m=j.to.clone().multiply(nodeMat(n)),P=new THREE.Vector3(),Q=new THREE.Quaternion(),Sc=new THREE.Vector3();m.decompose(P,Q,Sc);
     var back=new THREE.Matrix4().compose(P,Q,Sc),e=new THREE.Euler().setFromQuaternion(Q,'XYZ');
@@ -1202,6 +1205,7 @@ function moveNodes(spec,nodes,dest,before){
     putXf(n,P.toArray(),[e.x,e.y,e.z].map(function(v){return v*180/Math.PI}),Sc.toArray());
     if(n.repetir&&Array.isArray(n.repetir.passo))n.repetir.passo=new THREE.Vector3().fromArray(arr3(n.repetir.passo,0)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(j.to)).toArray().map(q4);
     if(n.espelhar&&j.to.elements.some(function(v,i){return Math.abs(v-(i%5?0:1))>1e-4}))esp=true;
+    if(n.facetado==null&&j.fac!==df)n.facetado=j.fac==null?false:j.fac;
     if(n.material==null&&JSON.stringify(j.mat)!==JSON.stringify(dm)){if(j.mat!=null)n.material=j.mat;else if(n.tipo!=='grupo')n.material='grafite'}
   });
   var list=dest?(dest.partes=dest.partes||[]):spec.partes,at=before?list.indexOf(before):-1;
@@ -1504,6 +1508,7 @@ $('nAdd').addEventListener('click',function(){var t=$('nType').value;
   if(t.indexOf('item:')===0){var it=(readList(IKEY)||[]).filter(function(d){return 'item:'+d.id===t})[0];if(it)addItem(it);return}
   var sz=NEW[t]||[.2,.2,.2];
   if(t==='rachada')return addNode({nome:'rachada_'+(++NC),tipo:'rachada',contorno:[[-.2,-.15],[.16,-.2],[.22,.08],[.05,.22],[-.18,.14]],espessura:.08,placas:9,fenda:.012,miolo:'lava',pos:[0,.2,0],material:'basalto'});
+  if(t==='lamina')return addNode({nome:'lamina_'+(++NC),tipo:'lamina',contorno:[[-.12,.06],[.06,.15],[.13,.08],[.15,0],[.13,-.08],[.06,-.15],[-.12,-.06]],corte:'x',espessura_base:.05,espessura_fio:.002,pos:[0,.2,0],material:'aco'});
   if(t==='massa')return addNode({nome:'massa_'+(++NC),tipo:'massa',fusao:.06,bolas:[[0,0,0,.12],[.13,.05,0,.08]],tubos:[[[0,0,0,.07],[0,-.2,.02,.045]]],pos:[0,.25,0],material:$('dMat').value||'grafite'});
   addNode({nome:t+'_'+(++NC),tipo:t,tamanho:sz.slice(),pos:[0,t==='folhas'?0:(t==='esfera'||t==='toro'?sz[0]:sz[1]/2),0],material:$('dMat').value||'grafite'})});
 $('nGrp').addEventListener('click',function(){addNode({nome:'grupo_'+(++NC),tipo:'grupo',pos:[0,0,0],partes:[]})});
@@ -1534,6 +1539,8 @@ function openMenu(x,y){
   if(one)item('Renomear','',function(){$('xName').focus();$('xName').select()});
   item('Duplicar','',dupSel);
   item(ps.every(function(p){return nodeRef(S.spec,p).n.travado})?'Destravar':'Travar','L',toggleLock);
+  var fa=ps.every(function(p){var f=heirFac(S.spec,p);return f!=null&&f!==false});
+  item(fa?'Suavizar':'Deixar facetado','',function(){edit(function(spec){ps.forEach(function(p){var n=nodeRef(spec,p).n;delete n.facetado;var h=heirFac(spec,p),on=h!=null&&h!==false;if(on===fa)n.facetado=!fa})})},lk);
   item('Animar','',function(){showTab('anim')});
   item(one?'Salvar como item':'Agrupar e salvar como item','',saveItem,!one&&lk);
   el('hr');
@@ -1853,7 +1860,7 @@ async function gptRun(fix){
     var r=await gptCall(task,imgs),d=r.data;
     if(!fix){
       if(!Array.isArray(d.partes)||!d.partes.length)throw {message:'a resposta veio sem peças. Tenta de novo.'};
-      S.sel=null;applySpec({nome:d.nome||'modelo_gpt',analise:d.analise,materiais:d.materiais||{},animacoes:d.animacoes,partes:d.partes},{fit:true});
+      S.sel=null;applySpec({nome:d.nome||'modelo_gpt',analise:d.analise,materiais:d.materiais||{},animacoes:d.animacoes,facetado:d.facetado,partes:d.partes},{fit:true});
       G.de=S.spec.nome;G.ref={ask:ask,imgs:refs,falas:[]};drawImgs();
       talk('Pronto: '+S.spec.nome+', '+$('sTris').textContent+' triângulos. Se algo ficou ruim, escreve em Corrigir.','',r.info);
     }else{

@@ -6,10 +6,10 @@ Dá pra usar de dois jeitos, com o mesmo motor: pela **interface web** ou como *
 
 ![Interface da Bigorna com um pulverizador industrial](docs/interface.png)
 
-| | | |
-|---|---|---|
-| ![Bancada espacial](docs/bancada_espacial.jpg) | ![Machado](docs/machado.jpg) | ![Pulverizador](docs/pulverizador_v3.jpg) |
-| ![Espada de lava](docs/espada_lava.jpg) | ![Sofá](docs/sofa.jpg) | ![Capivara guerreira](docs/capivara.jpg) |
+| | | | |
+|---|---|---|---|
+| ![Bancada espacial](docs/bancada_espacial.jpg) | ![Machado](docs/machado.jpg) | ![Pulverizador](docs/pulverizador_v3.jpg) | ![Pinheiro low poly](docs/pinheiro_lowpoly.jpg) |
+| ![Espada de lava](docs/espada_lava.jpg) | ![Sofá](docs/sofa.jpg) | ![Capivara guerreira](docs/capivara.jpg) | ![Faca](docs/faca.jpg) |
 
 As specs dessas imagens estão em [`exemplos/`](exemplos).
 
@@ -87,6 +87,11 @@ E uma correção traz só o que muda. O endereço é o nome da peça (`grupo/pec
 ```json
 {"mudar":{"assento":{"estufamento":0.8}},"remover":["pe_tras"],"adicionar":[{"em":"","partes":[]}]}
 ```
+
+Dois que mudam bastante o resultado:
+
+- **`lamina`:** silhueta que afina da `espessura_base` até a `espessura_fio`. `"corte":"x"` afia um lado (machado, faca); sem `corte`, o contorno todo (espada).
+- **`"facetado": true`** na peça, no grupo ou na raiz da spec: low poly, cada triângulo chapado e levemente torto (pinheiro, pedra, cristal).
 
 Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no botão **Copiar guia** ou na ferramenta `guia`.
 

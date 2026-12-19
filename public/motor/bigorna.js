@@ -456,7 +456,7 @@ function cleanPoly(p){
   return p.filter(function(q,i){var a=p[(i+p.length-1)%p.length],b=p[(i+1)%p.length];return Math.abs((q[0]-a[0])*(b[1]-q[1])-(q[1]-a[1])*(b[0]-q[0]))>1e-10});
 }
 /* Fica com o lado nx*x+ny*y<=c. Contorno côncavo pode sair em mais de um pedaço. */
-function cutPoly(p,nx,ny,c){
+function cutPoly(p,nx,ny,c,tudo){/* tudo=true guarda até lasca microscópica: na lâmina, descartar abriria uma fresta */
   var n=p.length,d=p.map(function(q){return q[0]*nx+q[1]*ny-c<=0}),L=[],X=[],out=[];
   if(d.every(Boolean))return [p];if(!d.some(Boolean))return [];
   p.forEach(function(q,i){
@@ -467,7 +467,7 @@ function cutPoly(p,nx,ny,c){
   X.forEach(function(x){
     if(x.sai||x.ok)return;var r=[],at=x,g=0;
     do{at.ok=true;r.push(at.q);var i=at.i;do{i=(i+1)%L.length;r.push(L[i].q)}while(!L[i].cut&&++g<9999);at=L[i].par}while(at&&!at.sai&&!at.ok&&++g<9999);
-    r=cleanPoly(r);if(r.length>2&&polyArea(r)>1e-7)out.push(r);
+    r=tudo?r.filter(function(q,i){var a=r[(i+r.length-1)%r.length];return Math.hypot(q[0]-a[0],q[1]-a[1])>1e-9}):cleanPoly(r);if(r.length>2&&polyArea(r)>(tudo?0:1e-7))out.push(r);
   });
   return out;
 }
@@ -561,6 +561,66 @@ function coreMat(k){
 function makeCracked(p,mk,core,seed){
   var g=crackedGeos(p,seed),r=new THREE.Group(),a=new THREE.Mesh(g[0],getMat(mk)),b=new THREE.Mesh(g[1],coreMat(core));a.name='placas';b.name='miolo';r.add(a);r.add(b);return r;
 }
+/* ---------- lâmina: contorno com rampa entre a espessura da base e a do fio ---------- */
+var LADO={x:[1,0],'-x':[-1,0],y:[0,1],'-y':[0,-1]};
+function bladeGeo(p){
+  var C=(Array.isArray(p.contorno)?p.contorno:[]).map(function(q){return [Number(q&&q[0]),Number(q&&q[1])]});
+  if(C.length<3||C.some(function(q){return !isFinite(q[0])||!isFinite(q[1])}))throw new Error('lamina precisa de "contorno" com pelo menos 3 pontos [x,y]');
+  if(polyArea(C)<0)C.reverse();C=cleanPoly(C);if(C.length<3||polyArea(C)<1e-6)throw new Error('contorno da lamina não tem área');
+  var base=Math.max(.0005,num(p.espessura_base,.04)/2),fio=Math.max(.00025,num(p.espessura_fio,.002)/2),dir=null,co=p.corte;
+  if(co!=null&&co!=='tudo'){dir=Array.isArray(co)?[num(co[0],0),num(co[1],0)]:LADO[co];var dl=dir&&Math.hypot(dir[0],dir[1]);if(!dl)throw new Error('"corte" tem que ser "x", "-x", "y", "-y", "tudo" ou uma direção [dx,dy]');dir=[dir[0]/dl,dir[1]/dl]}
+  /* arestas afiadas: as que olham pro lado do corte */
+  var E=C.map(function(a,i){var b=C[(i+1)%C.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l;return {a:a,b:b,nx:nx,ny:ny,c:nx*a[0]+ny*a[1]}}).filter(function(e){return !dir||-(e.nx*dir[0]+e.ny*dir[1])>.25});
+  if(!E.length)throw new Error('nenhuma aresta do contorno olha pro lado do "corte"');
+  var ld=function(e,q){return e.nx*q[0]+e.ny*q[1]-e.c},exato=E.every(function(e){return C.every(function(q){return ld(e,q)>-1e-6})}),cells=[],dist;
+  if(exato){/* fio reto ou arqueado pra fora: cada aresta vira um bisel plano, e o vinco entre eles sai exato */
+    dist=function(q){return E.reduce(function(m,e){return Math.min(m,ld(e,q))},1e9)};
+    E.forEach(function(e,i){
+      var ps=[C];E.forEach(function(f,j){
+        if(i===j)return;var nx=e.nx-f.nx,ny=e.ny-f.ny,c=e.c-f.c;
+        if(Math.hypot(nx,ny)<1e-9){if(c<-1e-9||Math.abs(c)<=1e-9&&j<i)ps=[];return}
+        ps=ps.reduce(function(r,o){return r.concat(cutPoly(o,nx,ny,c,true))},[]);
+      });
+      ps.forEach(function(o){cells.push({p:o,e:e})});
+    });
+  }else{/* fio com reentrância (serrilha): malha fina pela distância até o fio */
+    dist=function(q){return E.reduce(function(m,e){var dx=e.b[0]-e.a[0],dy=e.b[1]-e.a[1],t=Math.max(0,Math.min(1,((q[0]-e.a[0])*dx+(q[1]-e.a[1])*dy)/(dx*dx+dy*dy)));return Math.min(m,Math.hypot(q[0]-e.a[0]-t*dx,q[1]-e.a[1]-t*dy))},1e9)};
+    var lo=[0,1].map(function(k){return Math.min.apply(null,C.map(function(q){return q[k]}))}),hi=[0,1].map(function(k){return Math.max.apply(null,C.map(function(q){return q[k]}))}),st=Math.max(hi[0]-lo[0],hi[1]-lo[1])/22,ps=[C];
+    /* linhas levemente irregulares: ponta de serrilha em cima de uma linha deixaria vértice de um lado só */
+    [0,1].forEach(function(k){
+      var n=Math.max(2,Math.round((hi[k]-lo[k])/st)),r=[],rest=ps;
+      for(var i=1;i<=n;i++){var v=lo[k]+(hi[k]-lo[k])*(i+.21*Math.sin(i*12.9898+k*4.1))/n,nx=k?0:1,ny=k?1:0,next=[];rest.forEach(function(o){if(i===n){r.push(o);return}r=r.concat(cutPoly(o,nx,ny,v,true));next=next.concat(cutPoly(o,-nx,-ny,-v,true))});rest=next}
+      ps=r;
+    });
+    ps.forEach(function(o){cells.push({p:o})});
+  }
+  var dm=cells.reduce(function(m,c){return c.p.reduce(function(m2,q){return Math.max(m2,dist(q))},m)},1e-6),ramp=Math.max(1e-5,Math.min(dm,num(p.rampa,dm)));
+  if(exato&&ramp<dm-1e-6)cells=cells.reduce(function(r,c){var e=c.e;return r.concat(cutPoly(c.p,e.nx,e.ny,e.c+ramp,true),cutPoly(c.p,-e.nx,-e.ny,-e.c-ramp,true))},[]).map(function(o){return {p:o}});
+  var z=function(q){return fio+(base-fio)*Math.max(0,Math.min(1,dist(q)/ramp))},V=[],put=function(a,za,b,zb,c,zc){V.push(a[0],a[1],za,b[0],b[1],zb,c[0],c[1],zc)};
+  cells.forEach(function(c){
+    var o=c.p,h=o.map(z);
+    THREE.ShapeUtils.triangulateShape(o.map(function(q){return new THREE.Vector2(q[0],q[1])}),[]).forEach(function(t){
+      var i=t[0],j=t[1],k=t[2];if(polyArea([o[i],o[j],o[k]])<0){var s=j;j=k;k=s}
+      put(o[i],h[i],o[j],h[j],o[k],h[k]);put(o[i],-h[i],o[k],-h[k],o[j],-h[j]);
+    });
+    o.forEach(function(q,i){var j=(i+1)%o.length,r=o[j];if(edgeDist(C,(q[0]+r[0])/2,(q[1]+r[1])/2)>1e-6)return;put(q,-h[i],r,-h[j],r,h[j]);put(q,-h[i],r,h[j],q,h[i])});
+  });
+  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+  return crease(g,exato?8:35);/* suaviza só a curva do fio; o vinco da lâmina continua vivo */
+}
+/* ---------- facetado: cada triângulo chapado, com os vértices levemente fora do lugar ---------- */
+function facetGeo(g,forca,seed){
+  var p=g.attributes.position,ix=g.index,n=ix?ix.count:p.count,ids={},at=[],T=[],i,k;
+  for(i=0;i<n;i++){var v=ix?ix.getX(i):i,x=p.getX(v),y=p.getY(v),z=p.getZ(v),key=Math.round(x*1e4)+','+Math.round(y*1e4)+','+Math.round(z*1e4);if(ids[key]==null){ids[key]=at.length;at.push([x,y,z,1e9])}T.push(ids[key])}
+  for(i=0;i<n;i+=3)for(k=0;k<3;k++){var a=at[T[i+k]],b=at[T[i+(k+1)%3]];if(a===b)continue;var l=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);a[3]=Math.min(a[3],l);b[3]=Math.min(b[3],l)}
+  /* o desvio é uma fração da menor aresta vizinha: nunca vira um triângulo do avesso */
+  var R=rng(seed);at.forEach(function(q){var m=forca*.36*(q[3]<1e9?q[3]:0);for(var c=0;c<3;c++)q[c]+=(R()-.5)*m});
+  var V=[];for(i=0;i<n;i+=3){var A=T[i],B=T[i+1],D=T[i+2];if(A===B||B===D||A===D)continue;[A,B,D].forEach(function(q){V.push(at[q][0],at[q][1],at[q][2])})}
+  var r=new THREE.BufferGeometry();r.setAttribute('position',new THREE.Float32BufferAttribute(V,3));r.computeVertexNormals();return r;
+}
+/* Quem já é chapado (rachada), emite luz ou não pode perder o desenho fica de fora; organico tem o próprio modo facetado */
+var SEMFACE={led:1,tela:1,rachada:1,organico:1},SEMDESVIO={lamina:1,contorno:1,extrusao:1,grade:1,moldura:1,vidro:1};
+function facetForce(v){return v===true?.5:v===false||v==null?null:isFinite(Number(v))?clamp01(Number(v)):null}
 function makePart(t,dim,lados,ch,mk,soft,seed,p){
   var m;
   switch(t){
@@ -582,6 +642,7 @@ function makePart(t,dim,lados,ch,mk,soft,seed,p){
     case 'tela':return new THREE.Mesh(chamferBox(dim(0,.2),dim(1,.12),dim(2,.01),0),getMat('tela'));
     case 'vidro':return new THREE.Mesh(chamferBox(dim(0,.2),dim(1,.2),dim(2,.02),ch,soft),getMat('vidro'));
     case 'afunilada':return new THREE.Mesh(taperGeo(dim(0,.2),dim(1,.2),dim(2,.2),p.topo,num(p.parede,0),ch),getMat(mk));
+    case 'lamina':return new THREE.Mesh(bladeGeo(p),getMat(mk));
     case 'almofada':return new THREE.Mesh(cushionGeo(dim(0,.5),dim(1,.15),dim(2,.5),num(p.estufamento,.4)),getMat(mk));
     case 'moldura':return new THREE.Mesh(frameGeo(dim(0,.2),dim(1,.2),dim(2,.05),num(p.parede,.02),num(p.fundo,0),ch),getMat(mk));
     case 'engrenagem':{var er=dim(0,.1);return new THREE.Mesh(gearGeo(er,dim(1,.03),num(p.dentes,12),num(p.dente,er*.2),num(p.furo,0)),getMat(mk))}
@@ -618,7 +679,7 @@ function makeExtrusion(p,mk,lados){
 }
 /* Hierarquia: tipo "grupo" tem "partes" (filhos) e transformação própria (pos/rot/escala); filhos usam coordenadas locais do grupo.
    Todo nó leva userData.idx = índice da peça de nível raiz, então clicar em qualquer filho seleciona o grupo inteiro. */
-var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada grade tela led vidro extrusao'.split(' ');
+var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina grade tela led vidro extrusao'.split(' ');
 function buildList(list,parent,ctx,top,base){
   (Array.isArray(list)?list:[]).forEach(function(p,k){
     var idx=ctx.n++,ti=top==null?k:top,pth=(base||[]).concat(k);
@@ -629,7 +690,8 @@ function buildList(list,parent,ctx,top,base){
       if(TIPOS.indexOf(t)<0)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': não conheço o tipo "'+t+'", virou caixa. Se ele existe no guia, recarrega a página: ela está numa versão antiga.');
       var dim=function(i,d){return isFinite(sz[i])&&sz[i]>0?sz[i]:d};
       var lados=Math.max(6,Math.min(32,Math.round(num(p.lados,12))));
-      var ch=Math.max(0,num(p.chanfro,.008));
+      var fac=p.facetado!=null?p.facetado:ctx.fac,ff=facetForce(fac);
+      var ch=Math.max(0,num(p.chanfro,ff!=null&&t==='caixa'?0:.008));/* facetado pede quina viva */
       var mref=p.material!=null?p.material:ctx.mat;
       var mk=grupo?null:matKey(mref,idx,ctx.warns);
       if(t==='rachada'&&typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo])ctx.warns.push('Parte '+(idx+1)+': miolo "'+p.miolo+'" não existe, usei lava.');
@@ -641,9 +703,10 @@ function buildList(list,parent,ctx,top,base){
         var o;
         if(grupo){
           if(ctx.prof>=MAXPROF)throw new Error('grupos aninhados demais (máx. '+MAXPROF+')');
-          o=new THREE.Group();var old=ctx.mat;ctx.mat=mref;ctx.prof++;
-          try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old}
-        }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,p);
+          o=new THREE.Group();var old=ctx.mat,oldF=ctx.fac;ctx.mat=mref;ctx.fac=fac;ctx.prof++;
+          try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF}
+        }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
+        if(!grupo&&ff!=null&&!SEMFACE[t])o.traverse(function(m){if(m.isMesh){var g0=m.geometry;m.geometry=facetGeo(g0,SEMDESVIO[t]?0:ff,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417);g0.dispose()}});
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
         o.name=slug(p.nome||(t+'_'+(idx+1)))+(rep>1?'_'+(i+1):'');
         o.position.set((pos[0]||0)+i*(passo[0]||0),(pos[1]||0)+i*(passo[1]||0),(pos[2]||0)+i*(passo[2]||0));
@@ -661,7 +724,7 @@ function buildList(list,parent,ctx,top,base){
   });
 }
 function buildSpec(spec){
-  var root=new THREE.Group(),ctx={n:0,prof:0,mat:null,warns:[]};
+  var root=new THREE.Group(),ctx={n:0,prof:0,mat:null,fac:spec.facetado,warns:[]};
   root.name=slug(spec.nome||'maquina');
   buildList(spec.partes,root,ctx,null,[]);
   var b=new THREE.Box3().setFromObject(root);
@@ -720,7 +783,7 @@ function findPart(spec,addr){
   if(all.length===1)return all[0];
   throw new Error('"'+addr+'" '+(all.length?'existe em mais de um grupo, precisa do caminho':'não existe'));
 }
-function isPatch(d){return !!d&&!Array.isArray(d.partes)&&['mudar','remover','adicionar','materiais','animacoes'].some(function(k){return d[k]&&typeof d[k]==='object'})}
+function isPatch(d){return !!d&&!Array.isArray(d.partes)&&(typeof d.facetado==='boolean'||typeof d.facetado==='number'||['mudar','remover','adicionar','materiais','animacoes'].some(function(k){return d[k]&&typeof d[k]==='object'}))}
 /* Guarda quem cada movimento anima; depois da edição, acerta o endereço (renomeou, mudou de grupo) ou tira o movimento */
 function trackAnim(spec){
   var L=[];
@@ -750,6 +813,7 @@ function applyPatch(spec,d){
   });
   (Array.isArray(d.remover)?d.remover:[]).forEach(function(addr){plan(addr,function(t){if(hasLocked(t.n)){warns.push('"'+addr+'" tem peça travada dentro, não removi.');return}var i=t.list.indexOf(t.n);if(i>=0){t.list.splice(i,1);n++}})});
   todo.forEach(function(f){f()});ensureNames(out.partes);keep();
+  if(typeof d.facetado==='boolean'||typeof d.facetado==='number'){out.facetado=d.facetado;n++}
   if(d.animacoes&&typeof d.animacoes==='object'){out.animacoes=Object.assign({},out.animacoes);Object.keys(d.animacoes).forEach(function(k){if(d.animacoes[k]===null)delete out.animacoes[k];else out.animacoes[k]=d.animacoes[k];n++})}
   if(d.materiais&&Object.keys(d.materiais).length){out.materiais=Object.assign({},out.materiais,d.materiais);n++}
   return {spec:out,n:n,warns:warns};

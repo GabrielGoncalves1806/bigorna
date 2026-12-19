@@ -1,0 +1,9 @@
+{"nome":"faca",
+"materiais":{"aco_polido":{"base":"aco","cor":"#b9c2ca","rugosidade":0.22}},
+"partes":[
+ {"nome":"lamina","tipo":"lamina","contorno":[[-0.02,0.15],[0.018,0.15],[0.023,0.21],[0.023,0.27],[0.018,0.325],[0.006,0.37],[-0.014,0.4],[-0.02,0.34]],"corte":"x","espessura_base":0.007,"espessura_fio":0.0006,"rampa":0.024,"material":"aco_polido"},
+ {"nome":"guarda","tipo":"caixa","tamanho":[0.07,0.014,0.024],"pos":[0,0.146,0],"chanfro":0.004,"material":"cobre"},
+ {"nome":"cabo","tipo":"caixa","tamanho":[0.03,0.125,0.02],"pos":[0,0.078,0],"chanfro":0.007,"material":"madeira"},
+ {"nome":"rebite","tipo":"cilindro","tamanho":[0.004,0.022],"pos":[0,0.045,0],"rot":[90,0,0],"lados":10,"material":"cobre","repetir":{"n":2,"passo":[0,0.06,0]}},
+ {"nome":"pomo","tipo":"caixa","tamanho":[0.036,0.018,0.025],"pos":[0,0.009,0],"chanfro":0.005,"material":"cobre"}
+]}

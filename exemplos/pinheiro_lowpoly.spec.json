@@ -1,0 +1,18 @@
+{"nome":"pinheiro_lowpoly","facetado":true,
+"materiais":{"pinho":{"cor":"#2f6b46","rugosidade":0.95},"pinho_claro":{"cor":"#3f8556","rugosidade":0.95},"grama":{"cor":"#6f9a4a","rugosidade":1},"cristal":{"cor":"#59c9e8","rugosidade":0.15,"emissivo":"#1f7fa8","intensidade_emissiva":0.5}},
+"partes":[
+ {"nome":"chao","tipo":"cilindro","tamanho":[1.1,0.16],"pos":[0,0.08,0],"lados":9,"material":"grama","semente":2},
+ {"nome":"pinheiro","tipo":"grupo","pos":[-0.15,0.14,-0.1],"partes":[
+  {"nome":"tronco","tipo":"cilindro","tamanho":[0.09,0.5],"pos":[0,0.22,0],"lados":6,"material":"casca"},
+  {"nome":"copa_1","tipo":"cone","tamanho":[0.62,0.75],"pos":[0,0.72,0],"lados":8,"material":"pinho","semente":3},
+  {"nome":"copa_2","tipo":"cone","tamanho":[0.5,0.66],"pos":[0.01,1.1,0],"rot":[0,25,2],"lados":8,"material":"pinho_claro","semente":4},
+  {"nome":"copa_3","tipo":"cone","tamanho":[0.36,0.56],"pos":[-0.01,1.45,0.01],"rot":[0,50,-2],"lados":7,"material":"pinho","semente":5},
+  {"nome":"copa_4","tipo":"cone","tamanho":[0.2,0.42],"pos":[0,1.78,0],"rot":[0,10,0],"lados":6,"material":"pinho_claro","semente":6}]},
+ {"nome":"pedra","tipo":"rocha","tamanho":[0.24,0.2,0.2],"pos":[0.62,0.24,-0.35],"material":"pedra","semente":8},
+ {"nome":"pedrinha","tipo":"rocha","tamanho":[0.12,0.09,0.1],"pos":[0.42,0.19,-0.6],"material":"pedra","semente":12},
+ {"nome":"cristais","tipo":"grupo","pos":[0.55,0.14,0.4],"material":"cristal","partes":[
+  {"nome":"cristal_a","tipo":"afunilada","tamanho":[0.13,0.42,0.13],"topo":[0.17,0.17],"chanfro":0.05,"pos":[0,0.19,0],"rot":[0,20,-6],"semente":1},
+  {"nome":"ponta_a","tipo":"cone","tamanho":[0.098,0.16],"pos":[0.05,0.47,0],"rot":[0,0,-6],"lados":8,"semente":1},
+  {"nome":"cristal_b","tipo":"cone","tamanho":[0.07,0.34],"pos":[-0.14,0.14,0.06],"rot":[10,0,24],"lados":6,"semente":2},
+  {"nome":"cristal_c","tipo":"cone","tamanho":[0.06,0.26],"pos":[0.13,0.1,0.1],"rot":[18,0,-30],"lados":6,"semente":3}]}
+]}

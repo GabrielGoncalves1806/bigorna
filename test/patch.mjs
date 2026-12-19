@@ -53,7 +53,7 @@ try {
 
   await apply('{"partes":[{"nome":"x","tipo":"inventado"}]}');
   is((await logs()).some(x => /não conheço o tipo "inventado"/.test(x)), 'tipo desconhecido avisa em vez de virar caixa calado');
-  const guiaTipos = await page.evaluate(async () => { document.getElementById('bGuide').click(); return [...window.__copy.matchAll(/^- (?:tipo )?"([a-z]+)": /gm)].map(m => m[1]).filter(t => t !== 'semente') });
+  const guiaTipos = await page.evaluate(async () => { document.getElementById('bGuide').click(); return [...window.__copy.matchAll(/^- (?:tipo )?"([a-z]+)": /gm)].map(m => m[1]).filter(t => t !== 'semente' && t !== 'facetado') });
   await apply(JSON.stringify({ partes: guiaTipos.map((t, i) => ({ nome: 'p' + i, tipo: t })) }));
   is(guiaTipos.length > 18 && !(await logs()).some(x => /não conheço/.test(x) && !/inventado/.test(x)), 'todo tipo do guia é reconhecido (' + guiaTipos.length + ')', guiaTipos);
 

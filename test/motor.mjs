@@ -25,6 +25,38 @@ is(perto(tam(geo({})), tam(geo({ estufamento: .4 }))), 'padrão 0,4');
   is(!borda, 'a luz vira a aresta sem quina', borda); is(p.count === 386 && I.length / 3 === 768, '8x8 por face', [p.count, I.length / 3]);
 }
 
+console.log('lamina');
+const malha = (o, raiz = {}) => { const m = monta({ ...raiz, partes: [].concat(o) }), l = []; m.root.traverse(q => { if (q.isMesh) l.push(q) }); return { w: m.w, l, g: l[0]?.geometry } };
+const arestas = g => { const p = g.attributes.position, I = g.index ? [...g.index.array] : [...Array(p.count).keys()], k = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 1e5)).join(), E = {}; let vol = 0; const v = [0, 1, 2].map(() => new T.Vector3()); for (let i = 0; i < I.length; i += 3) { v.forEach((q, j) => q.fromBufferAttribute(p, I[i + j])); vol += v[0].dot(v[1].clone().cross(v[2])) / 6; for (let j = 0; j < 3; j++) { const a = k(I[i + j]), b = k(I[i + (j + 1) % 3]); if (a !== b) E[a + '|' + b] = (E[a + '|' + b] || 0) + 1 } } return { vol, abertas: Object.keys(E).filter(q => E[q] !== E[q.split('|').reverse().join('|')]).length } };
+const grossura = (g, f) => { const p = g.attributes.position, r = []; for (let i = 0; i < p.count; i++) if (f(p.getX(i), p.getY(i))) r.push(Math.abs(p.getZ(i)) * 2); return [Math.min(...r), Math.max(...r)] };
+const L = o => ({ nome: 'l', tipo: 'lamina', espessura_base: .05, espessura_fio: .004, ...o }), ret = [[0, 0], [1, 0], [1, .4], [0, .4]], lua = [[0, .1], [.15, .2], [.2, .12], [.22, 0], [.2, -.12], [.15, -.2], [0, -.1]], serra = [[0, 0], [1, 0], [1, .2], [.8, .1], [.6, .2], [.4, .1], [.2, .2], [0, .1]];
+{
+  const g = malha(L({ contorno: ret, corte: 'x' })).g; is(perto(grossura(g, x => x < 1e-6), [.05, .05]) && perto(grossura(g, x => x > 1 - 1e-6), [.004, .004]), 'rampa vai da base até o fio');
+  const r = malha(L({ contorno: ret, corte: 'x', rampa: .2 })).g; is(perto(grossura(r, x => x < .8 + 1e-6), [.05, .05]) && grossura(r, x => x > 1 - 1e-6)[1] < .0041, '"rampa" limita a largura do bisel');
+  const m = malha(L({ contorno: lua, corte: 'x' })).g; is(perto(grossura(m, (x, y) => [[.15, .2], [.2, .12], [.22, 0], [.2, -.12], [.15, -.2]].some(q => Math.hypot(q[0] - x, q[1] - y) < 1e-5)), [.004, .004]) && Math.abs(grossura(m, () => true)[1] - .05) < 1e-5 && grossura(m, x => x < 1e-6)[0] > .02, 'meia-lua fica afiada no fio inteiro');
+  const t = malha(L({ contorno: ret })).g; is(grossura(t, (x, y) => x < 1e-6 || y < 1e-6)[1] < .0041 && Math.abs(grossura(t, () => true)[1] - .05) < 1e-5, 'sem "corte", afia o contorno todo com vinco no meio');
+  for (const [n, o] of [['reta', { contorno: ret, corte: 'x' }], ['com rampa curta', { contorno: ret, rampa: .05 }], ['meia-lua', { contorno: lua, corte: 'x' }], ['contorno invertido', { contorno: [...lua].reverse(), corte: 'x' }], ['serrilhada', { contorno: serra, corte: 'y' }], ['direção livre', { contorno: lua, corte: [1, 1] }]]) { const q = malha(L(o)), a = arestas(q.g); is(a.vol > 0 && !a.abertas && !q.w.some(w => /ignorad/.test(w)), n + ': fechada e com as faces pra fora', [a, q.w]) }
+  let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, ruins = [];
+  for (let k = 0; k < 80; k++) { const n = 2 + Math.floor(R() * 8), c = [[0, 0], [1, 0]]; for (let i = n * 2; i >= 0; i--) c.push([k % 2 ? i / (n * 2) : (i + (i && i < n * 2 ? (R() - .5) * .6 : 0)) / (n * 2), i % 2 ? .12 + R() * .05 : .2 + R() * .06]); const q = malha(L({ contorno: c, corte: k % 3 ? 'y' : 'tudo' })), a = q.g && arestas(q.g); if (!a || !(a.vol > 0) || a.abertas) ruins.push([k, a, q.w]) }
+  is(!ruins.length, '80 serrilhas diferentes, todas fechadas', ruins.slice(0, 3));
+  is([{ contorno: [[0, 0]] }, { contorno: ret, corte: 'lado' }].every(o => malha(L(o)).w.some(w => /ignorada/.test(w))), 'contorno ou corte errado vira aviso');
+}
+
+console.log('facetado');
+{
+  const chapado = g => { const p = g.attributes.position, n = g.attributes.normal; if (g.index) return false; for (let i = 0; i < p.count; i += 3) if ([1, 2].some(k => Math.hypot(n.getX(i) - n.getX(i + k), n.getY(i) - n.getY(i + k), n.getZ(i) - n.getZ(i + k)) > 1e-5)) return false; return true };
+  const co = o => ({ nome: 'c', tipo: 'cone', tamanho: [.5, 1], lados: 8, ...o }), arr = q => [...q.g.attributes.position.array].join();
+  is(chapado(malha(co({ facetado: true })).g) && !chapado(malha(co()).g), 'na peça: cada triângulo chapado; sem ele, continua suave');
+  is(arr(malha(co({ facetado: true }))) === arr(malha(co({ facetado: true }))) && arr(malha(co({ facetado: true, semente: 2 }))) !== arr(malha(co({ facetado: true, semente: 3 }))), 'mesma semente repete, outra muda');
+  const rg = f => { const g = malha(co({ facetado: f })).g; g.computeBoundingBox(); return g.boundingBox.getSize(new T.Vector3()).y }; is(Math.abs(rg(0) - 1) < 1e-5 && Math.abs(rg(1) - 1) > 1e-3 && Math.abs(rg(1) - 1) < .1, '0 só achata, 1 desloca mais, e sempre de leve', [rg(0), rg(1)]);
+  for (const t of ['caixa', 'cilindro', 'cone', 'esfera', 'rocha', 'massa', 'folhagem', 'afunilada', 'almofada', 'engrenagem', 'tronco']) { const q = malha({ nome: t, tipo: t, facetado: 1, bolas: [[0, 0, 0, .2], [.2, 0, 0, .15]], detalhe: .25, pontos: [[0, 0, 0], [0, .5, 0]], tamanho: t === 'massa' ? undefined : [.2, .3, .25] }), a = arestas(q.g); if (!(a.vol > 0 && chapado(q.g) && (!a.abertas || arestas(malha({ ...q, nome: t, tipo: t, pontos: [[0, 0, 0], [0, .5, 0]], bolas: [[0, 0, 0, .2], [.2, 0, 0, .15]], detalhe: .25, tamanho: [.2, .3, .25] }).g).abertas))) is(false, t + ' facetado no máximo continua inteiro', a) }
+  is(true, 'nenhum tipo abre ou vira do avesso com o desvio no máximo');
+  const casa = { partes: [co({ nome: 'a' }), co({ nome: 'b', facetado: false }), { nome: 'g', tipo: 'grupo', facetado: false, partes: [co({ nome: 'd' }), co({ nome: 'e', facetado: true })] }, { nome: 'fio', ...L({ contorno: ret, corte: 'x' }) }] }, h = malha(casa.partes, { facetado: true }).l.map(q => chapado(q.geometry)).slice(0, 4);
+  is(h.join() === 'true,false,false,true', 'no modelo vale pra tudo, e grupo ou peça podem sair', h);
+  const M = Motor.criar(T), r = M.applyPatch({ partes: [co()] }, { facetado: true }); is(M.isPatch({ facetado: true }) && r.n === 1 && r.spec.facetado === true, 'correção liga no modelo inteiro');
+}
+is(/"lamina"/.test(Guia.criar(Motor.criar(T)).KIT) && /"facetado"/.test(Guia.criar(Motor.criar(T)).KIT), 'guia ensina os dois');
+
 console.log('exemplos');
 for (const f of readdirSync(resolve(here, '../exemplos'))) {
   const s = JSON.parse(readFileSync(resolve(here, '../exemplos', f), 'utf8')), m = monta(s), { ok, j, bin } = lerGlb(m.M.toGlb(m.root, m.clips));
