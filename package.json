@@ -1,12 +1,30 @@
 {
   "name": "bigorna",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
-    "start": "python3 -m http.server 5180 --bind 127.0.0.1",
-    "test": "node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/gpt.mjs && node test/export.mjs && node test/export.mjs --stub"
+    "start": "next dev -p 5180",
+    "build": "next build",
+    "test": "node test/motor.mjs && node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/gpt.mjs && node test/export.mjs && node test/export.mjs --stub && npm run test:mcp",
+    "test:mcp": "next build && node test/mcp.mjs"
   },
   "devDependencies": {
-    "puppeteer-core": "^26.3.0"
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "mcp-handler": "^2.6.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "0.128.0",
+    "zod": "^4.6.7"
+  },
+  "description": "Modelagem 3D por blocos pra IA: interface web e servidor MCP",
+  "engines": {
+    "node": ">=20.9"
   }
 }

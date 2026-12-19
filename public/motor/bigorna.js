@@ -406,6 +406,23 @@ function frameGeo(w,h,d,wall,back,ch){
   back=Math.min(back,d*.8);var bk=new THREE.BoxGeometry(w-wall,h-wall,back);bk.translate(0,0,-d/2+c+back/2);
   return mergeGeos([g,bk]);
 }
+/* Caixa estufada: cada face arqueia no centro e fica presa nas bordas, como almofada entre as costuras.
+   Vértices soldados nas arestas: a luz passa de uma face pra outra sem quina. */
+function cushionGeo(w,h,d,puff){
+  var N=8,H=[w/2,h/2,d/2],amp=Math.max(0,Math.min(1.5,puff))*Math.min(w,h,d)/2,ids={},V=[],I=[];
+  for(var a=0;a<3;a++)for(var s=-1;s<2;s+=2){
+    var b=(a+1)%3,c=(a+2)%3,at=function(i,j){
+      var g=[0,0,0];g[a]=s>0?N:0;g[b]=i;g[c]=j;var k=g.join();if(ids[k]!=null)return ids[k];
+      var u=i/N*2-1,v=j/N*2-1,p=[0,0,0];p[a]=s*(H[a]+amp*(1-u*u)*(1-v*v));p[b]=u*H[b];p[c]=v*H[c];
+      V.push(p[0],p[1],p[2]);return ids[k]=V.length/3-1;
+    };
+    for(var i=0;i<N;i++)for(var j=0;j<N;j++){
+      var q=[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)];
+      if(s>0)I.push(q[0],q[1],q[2],q[0],q[2],q[3]);else I.push(q[0],q[2],q[1],q[0],q[3],q[2]);
+    }
+  }
+  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(I);g.computeVertexNormals();return g;
+}
 /* Engrenagem deitada (eixo Y, igual ao cilindro). */
 function gearGeo(r,h,teeth,dente,furo){
   teeth=Math.max(5,Math.min(40,Math.round(teeth)));var ri=r-Math.min(Math.max(.001,dente),r*.6),st=Math.PI*2/teeth,sh=new THREE.Shape();
@@ -565,6 +582,7 @@ function makePart(t,dim,lados,ch,mk,soft,seed,p){
     case 'tela':return new THREE.Mesh(chamferBox(dim(0,.2),dim(1,.12),dim(2,.01),0),getMat('tela'));
     case 'vidro':return new THREE.Mesh(chamferBox(dim(0,.2),dim(1,.2),dim(2,.02),ch,soft),getMat('vidro'));
     case 'afunilada':return new THREE.Mesh(taperGeo(dim(0,.2),dim(1,.2),dim(2,.2),p.topo,num(p.parede,0),ch),getMat(mk));
+    case 'almofada':return new THREE.Mesh(cushionGeo(dim(0,.5),dim(1,.15),dim(2,.5),num(p.estufamento,.4)),getMat(mk));
     case 'moldura':return new THREE.Mesh(frameGeo(dim(0,.2),dim(1,.2),dim(2,.05),num(p.parede,.02),num(p.fundo,0),ch),getMat(mk));
     case 'engrenagem':{var er=dim(0,.1);return new THREE.Mesh(gearGeo(er,dim(1,.03),num(p.dentes,12),num(p.dente,er*.2),num(p.furo,0)),getMat(mk))}
     case 'grade':{
@@ -600,7 +618,7 @@ function makeExtrusion(p,mk,lados){
 }
 /* Hierarquia: tipo "grupo" tem "partes" (filhos) e transformação própria (pos/rot/escala); filhos usam coordenadas locais do grupo.
    Todo nó leva userData.idx = índice da peça de nível raiz, então clicar em qualquer filho seleciona o grupo inteiro. */
-var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva tronco folha folhas rocha contorno grupo afunilada moldura engrenagem rachada grade tela led vidro extrusao'.split(' ');
+var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada grade tela led vidro extrusao'.split(' ');
 function buildList(list,parent,ctx,top,base){
   (Array.isArray(list)?list:[]).forEach(function(p,k){
     var idx=ctx.n++,ti=top==null?k:top,pth=(base||[]).concat(k);

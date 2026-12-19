@@ -218,7 +218,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <aside class="side left" id="tree" aria-label="Hierarquia do modelo">
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
-        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
+        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
         <input class="field" id="tFind" type="search" placeholder="Buscar peça" aria-label="Buscar peça" autocomplete="off">
         <ul class="tlist" id="tlist"></ul>
         <div class="srow">
@@ -1452,7 +1452,7 @@ function delSel(){
   var ps=selPaths();if(!ps.length||blocked(ps,true))return;
   edit(function(spec){ps.map(function(p){return nodeRef(spec,p)}).forEach(function(q){q.list.splice(q.list.indexOf(q.n),1)});return null});
 }
-var NEW={caixa:[.2,.2,.2],cilindro:[.08,.2],esfera:[.1],cone:[.1,.2],toro:[.1,.015],rocha:[.2,.12,.18],organico:[.2,.2,.2],massa:[.2,.2,.2],folhas:[.1,.3,6],afunilada:[.3,.2,.3],moldura:[.3,.3,.1],engrenagem:[.1,.03]};
+var NEW={caixa:[.2,.2,.2],cilindro:[.08,.2],esfera:[.1],cone:[.1,.2],toro:[.1,.015],rocha:[.2,.12,.18],organico:[.2,.2,.2],massa:[.2,.2,.2],folhas:[.1,.3,6],afunilada:[.3,.2,.3],almofada:[.5,.16,.5],moldura:[.3,.3,.1],engrenagem:[.1,.03]};
 function addNode(node){
   if(node.tipo==='grupo'&&S.sel){var rr=curRef();if((rr&&rr.n.tipo==='grupo'?S.sel.length:S.sel.length-1)+1>MAXPROF){deepMsg();return}}
   edit(function(spec,r){

@@ -1,0 +1,70 @@
+/* Desenha FRENTE, LADO, TOPO e 3/4 sem navegador nem placa de vídeo, pra IA olhar o que fez. Mesmas câmeras da folha da página. */
+(function(raiz,f){if(typeof module==='object'&&module.exports)module.exports=f();else raiz.BigornaVistas=f()})(typeof self!=='undefined'?self:this,function(){
+'use strict';
+var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000'};
+function criar(THREE){
+  var srgb=function(v){v=v<0?0:v>1?1:v;return v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055};
+  /* Junta as malhas em triângulos no mundo, já com a cor da luz em cada vértice */
+  function coleta(root){
+    var L=[];root.updateMatrixWorld(true);
+    var d1=new THREE.Vector3(3,5,4).normalize(),d2=new THREE.Vector3(-4,2,-3).normalize();
+    root.traverse(function(o){
+      if(!o.isMesh||!o.geometry.attributes.position)return;
+      var g=o.geometry,m=o.material,n=g.attributes.position.count,P=new Float32Array(n*3),C=new Float32Array(n*3),v=new THREE.Vector3(),nm=new THREE.Matrix3().getNormalMatrix(o.matrixWorld),k=1-.5*(m.metalness||0),e=m.emissive,ei=m.emissiveIntensity,map=m.emissiveMap&&m.emissiveMap.image;
+      for(var i=0;i<n;i++){
+        v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(o.matrixWorld);P[i*3]=v.x;P[i*3+1]=v.y;P[i*3+2]=v.z;
+        v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();
+        var h=v.y*.5+.5,l=1.1*Math.max(0,v.dot(d1))+.35*Math.max(0,v.dot(d2)),er=e.r*ei,eg=e.g*ei,eb=e.b*ei;
+        if(map){var q=Math.min(map.width-1,Math.max(0,Math.floor(g.attributes.uv.getX(i)*map.width)))*4,f=function(c){return Math.pow(map.data[q+c]/255,2.2)};er*=f(0);eg*=f(1);eb*=f(2)}
+        C[i*3]=m.color.r*k*(l+.95*(.1+.9*h))+er;C[i*3+1]=m.color.g*k*(l+.95*(.12+.88*h))+eg;C[i*3+2]=m.color.b*k*(l+.95*(.16+.84*h))+eb;
+      }
+      L.push({P:P,C:C,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
+    });
+    return L;
+  }
+  function tela(L,mvp,w){
+    var buf=new Float32Array(w*w*3),Z=new Float32Array(w*w).fill(Infinity);for(var i=0;i<buf.length;i+=3){buf[i]=.29;buf[i+1]=.32;buf[i+2]=.37}
+    var e=mvp.elements;
+    function passa(m){
+      var n=m.P.length/3,X=new Float32Array(n),Y=new Float32Array(n),D=new Float32Array(n),i,P=m.P,C=m.C;
+      for(i=0;i<n;i++){var x=P[i*3],y=P[i*3+1],z=P[i*3+2],q=e[3]*x+e[7]*y+e[11]*z+e[15];X[i]=((e[0]*x+e[4]*y+e[8]*z+e[12])/q+1)*w/2;Y[i]=(1-(e[1]*x+e[5]*y+e[9]*z+e[13])/q)*w/2;D[i]=(e[2]*x+e[6]*y+e[10]*z+e[14])/q}
+      for(var t=0;t+2<m.n;t+=3){
+        var a=m.I?m.I[t]:t,b=m.I?m.I[t+1]:t+1,c=m.I?m.I[t+2]:t+2,ar=(X[b]-X[a])*(Y[c]-Y[a])-(X[c]-X[a])*(Y[b]-Y[a]);
+        if(!ar||ar>0&&!m.dois)continue;/* y da tela é pra baixo: de frente dá negativo */
+        var x0=Math.max(0,Math.ceil(Math.min(X[a],X[b],X[c])-.5)),x1=Math.min(w-1,Math.floor(Math.max(X[a],X[b],X[c])-.5)),y0=Math.max(0,Math.ceil(Math.min(Y[a],Y[b],Y[c])-.5)),y1=Math.min(w-1,Math.floor(Math.max(Y[a],Y[b],Y[c])-.5));
+        for(var py=y0;py<=y1;py++)for(var px=x0;px<=x1;px++){
+          var sx=px+.5,sy=py+.5,u=((X[b]-sx)*(Y[c]-sy)-(X[c]-sx)*(Y[b]-sy))/ar,v=((X[c]-sx)*(Y[a]-sy)-(X[a]-sx)*(Y[c]-sy))/ar,s=1-u-v;if(u<0||v<0||s<0)continue;
+          var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d>=Z[k])continue;if(m.a===1)Z[k]=d;
+          for(var h=0;h<3;h++){var cor=u*C[a*3+h]+v*C[b*3+h]+s*C[c*3+h];buf[k*3+h]=buf[k*3+h]*(1-m.a)+Math.min(1,cor)*m.a}
+        }
+      }
+    }
+    L.forEach(function(m){if(m.a===1)passa(m)});L.forEach(function(m){if(m.a<1)passa(m)});return buf;
+  }
+  /* Folha 2x2 em RGBA. lado = pixels da folha inteira */
+  function folha(root,lado){
+    var W=Math.max(256,Math.min(1536,Math.round(lado||1024)/2*2)),t=W/2,ss=2,px=new Uint8Array(W*W*4).fill(255),box=new THREE.Box3().setFromObject(root);if(box.isEmpty())return null;
+    var c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()),M=Math.max(s.x,s.y,s.z,.1),half=M*.62,L=coleta(root);
+    [['FRENTE',[0,0,1],[0,1,0],1],['LADO',[1,0,0],[0,1,0],1],['TOPO',[0,1,0],[0,0,-1],1],['3/4',[1,.75,1],[0,1,0],0]].forEach(function(v,i){
+      var dir=new THREE.Vector3().fromArray(v[1]).normalize(),cam;
+      if(v[3]){cam=new THREE.OrthographicCamera(-half,half,half,-half,.01,M*40);cam.position.copy(c).add(dir.multiplyScalar(M*20))}
+      else{cam=new THREE.PerspectiveCamera(30,1,M*.01,M*20);cam.position.copy(c).add(dir.multiplyScalar(M*3.1))}
+      cam.up.fromArray(v[2]);cam.lookAt(c);cam.updateMatrixWorld(true);cam.updateProjectionMatrix();
+      var b=tela(L,new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorld.clone().invert()),t*ss),ox=i%2*t,oy=(i>>1)*t,x,y,h;
+      for(y=0;y<t;y++)for(x=0;x<t;x++){
+        var o=((oy+y)*W+ox+x)*4;
+        for(h=0;h<3;h++){var q=(y*ss*t*ss+x*ss)*3+h,r=t*ss*3;px[o+h]=x===0&&i%2||y===0&&i>1?125:srgb((b[q]+b[q+3]+b[q+r]+b[q+r+3])/4)*255}
+      }
+      /* letras 6x6 desenhadas na mão: servidor não tem fonte */
+      var z=Math.max(2,Math.round(t/256)),cx=ox+z*5;
+      v[0].split('').forEach(function(ch){
+        var g=LETRA[ch]||'';for(var l=0;l<6;l++){var bits=parseInt(g.substr(l*2,2),16);for(var k=0;k<7;k++)if(bits>>(6-k)&1)for(y=0;y<z;y++)for(x=0;x<z;x++){var o=((oy+z*5+l*z+y)*W+cx+k*z+x)*4;px[o]=px[o+1]=px[o+2]=16}}
+        cx+=z*7;
+      });
+    });
+    return {largura:W,altura:W,rgba:px,quadro_m:+(half*2).toFixed(3)};
+  }
+  return {folha:folha};
+}
+return {criar:criar};
+});

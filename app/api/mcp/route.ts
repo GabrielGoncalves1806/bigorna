@@ -1,0 +1,106 @@
+import { createMcpHandler } from 'mcp-handler';
+import { z } from 'zod';
+import { comToken } from '../../../lib/auth';
+import { corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, textoDaSpec } from '../../../lib/bigorna';
+
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
+/** A Vercel corta a resposta em 4,5 MB. Base64 cresce um terço; sobra folga pro resto do JSON. */
+const LIMITE_B64 = 4_200_000;
+
+const spec = z.union([z.record(z.string(), z.any()), z.string()]).describe('Spec da Bigorna: objeto {"nome","materiais","partes"} ou o mesmo em texto JSON');
+const texto = (t: unknown) => ({ type: 'text' as const, text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) });
+
+/** Erro do usuário vira resposta que a IA consegue ler e corrigir. */
+async function tentar(fn: () => any) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!(e instanceof ErroDeSpec)) console.error(e);
+    return { isError: true, content: [texto(e instanceof Error ? e.message : String(e))] };
+  }
+}
+
+const handler = createMcpHandler(
+  (server) => {
+    server.registerTool('guia', {
+      title: 'Guia da Bigorna',
+      description: 'Peças, materiais e regras pra escrever uma spec. Leia antes de criar o primeiro modelo.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    }, async () => ({ content: [texto(guia())] }));
+
+    server.registerTool('validar_spec', {
+      title: 'Validar spec',
+      description: 'Lista problemas de uma spec sem gerar arquivo: tipo ou material desconhecido, peça flutuando, enterrada ou escondida, escala absurda, triângulos demais.',
+      inputSchema: z.object({ spec }),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(() => {
+      const m = montar(lerSpec(a.spec)), problemas = m.problemas();
+      return { content: [texto({ ok: !problemas.some((p) => p.nivel === 'erro'), problemas, resumo: m.resumo })] };
+    }));
+
+    server.registerTool('criar_modelo', {
+      title: 'Criar modelo',
+      description: 'Monta a spec e devolve resumo, problemas e o GLB em base64. Use incluir_glb=false enquanto estiver ajustando, e renderizar_vistas pra ver o resultado.',
+      inputSchema: z.object({ spec, incluir_glb: z.boolean().default(true).describe('false devolve só o resumo e os problemas') }),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(() => {
+      const m = montar(lerSpec(a.spec)), problemas = m.problemas(), glb = m.glb(), arquivo = `${m.M.slug(m.resumo.nome)}.glb`;
+      const b64 = Math.ceil(glb.length / 3) * 4, cabe = b64 <= LIMITE_B64, r: any = { resumo: m.resumo, problemas, glb: { arquivo, bytes: glb.length } };
+      if (a.incluir_glb && !cabe) r.glb.aviso = `O GLB daria ${(b64 / 1e6).toFixed(1)} MB em base64 e a resposta aceita até 4,5 MB. Reduza os triângulos ou divida o modelo em partes.`;
+      const content: any[] = [texto(r)];
+      if (a.incluir_glb && cabe) content.push({ type: 'resource', resource: { uri: `bigorna://modelo/${arquivo}`, mimeType: 'model/gltf-binary', blob: Buffer.from(glb).toString('base64') } });
+      return { content };
+    }));
+
+    server.registerTool('aplicar_patch', {
+      title: 'Aplicar correção',
+      description: 'Aplica só o que muda numa spec e devolve a spec corrigida. Endereço de peça dentro de grupo é "grupo/peca". Peça com "travado":true não é alterada.',
+      inputSchema: z.object({
+        spec,
+        patch: z.union([z.record(z.string(), z.any()), z.string()]).describe('{"mudar":{"funil":{"pos":[0,1.8,0]}},"remover":["cano"],"adicionar":[{"em":"rolo","partes":[...]}]}; null apaga o campo'),
+      }),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(() => {
+      const r = corrigir(lerSpec(a.spec), lerJson(a.patch, 'O patch'));
+      if (!r.mudancas) throw new ErroDeSpec('Nada foi aplicado. ' + r.avisos.join(' '));
+      if (!r.spec.partes.length) throw new ErroDeSpec('A correção removeria todas as peças.');
+      const spec = textoDaSpec(r.spec), m = montar(r.spec);
+      return { content: [texto({ mudancas: r.mudancas, avisos: r.avisos, resumo: m.resumo, problemas: m.problemas() }), texto(spec)] };
+    }));
+
+    server.registerTool('renderizar_vistas', {
+      title: 'Renderizar vistas',
+      description: 'Imagem 2x2 do modelo (FRENTE, LADO, TOPO, 3/4) pra comparar com a referência e corrigir.',
+      inputSchema: z.object({ spec, tamanho: z.number().int().min(256).max(1536).default(1024).describe('lado da imagem em pixels') }),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(() => {
+      const m = montar(lerSpec(a.spec)), v = m.vistas(a.tamanho);
+      return { content: [{ type: 'image', data: Buffer.from(v.png).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, quadro_m: v.quadro_m })] };
+    }));
+
+    server.registerTool('listar_exemplos', {
+      title: 'Listar exemplos',
+      description: 'Specs prontas que servem de referência.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    }, async () => ({ content: [texto(exemplos().map((e) => ({ nome: e.nome, pecas: e.spec.partes.length, caracteres: e.texto.length, animacoes: Object.keys(e.spec.animacoes ?? {}) })))] }));
+
+    server.registerTool('pegar_exemplo', {
+      title: 'Pegar exemplo',
+      description: 'Devolve a spec completa de um exemplo.',
+      inputSchema: z.object({ nome: z.string() }),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(() => {
+      const l = exemplos(), e = l.find((x) => x.nome === a.nome);
+      if (!e) throw new ErroDeSpec(`Não existe o exemplo "${a.nome}". Tem: ${l.map((x) => x.nome).join(', ')}.`);
+      return { content: [texto(e.texto)] };
+    }));
+  },
+  { serverInfo: { name: 'bigorna', version: '0.2.0' } },
+);
+
+const fechado = comToken(handler);
+export { fechado as DELETE, fechado as GET, fechado as POST };

@@ -1,49 +1,138 @@
-# Bigorna (nome provisório)
+# Bigorna
 
-Modelagem 3D por blocos pra IA: em vez de escrever Python pro Blender às cegas, a IA devolve uma spec JSON
-com peças de um kit fechado. A página monta o modelo, renderiza frente/lado/topo/3-4 e exporta.
+Modelagem 3D por blocos, feita pra IA. Em vez de escrever Python pro Blender às cegas, a IA devolve uma **spec JSON** com peças de um kit fechado, **vê o resultado** em 4 vistas, corrige só o que ficou ruim e exporta em GLB, FBX ou STL.
 
-Tudo mora no `index.html`. Abre com dois cliques ou `npm start` (http://127.0.0.1:5180). Precisa de internet: o three.js vem de CDN.
+Dá pra usar de dois jeitos, com o mesmo motor: pela **interface web** ou como **servidor MCP**.
 
-## Fluxo com outra IA
+![Interface da Bigorna com um pulverizador industrial](docs/interface.png)
 
-1. **Copiar guia**, mandar junto com as imagens e colar a resposta na aba Spec.
-2. Pra corrigir, **Copiar correção** na mesma conversa, junto com a folha da aba Vistas. A resposta traz só o que muda:
+| | | |
+|---|---|---|
+| ![Bancada espacial](docs/bancada_espacial.jpg) | ![Machado](docs/machado.jpg) | ![Pulverizador](docs/pulverizador_v3.jpg) |
+| ![Espada de lava](docs/espada_lava.jpg) | ![Sofá](docs/sofa.jpg) | ![Capivara guerreira](docs/capivara.jpg) |
 
-```json
-{"mudar":{"funil":{"pos":[0,1.8,0]},"rolo/eixo":{"chanfro":null}},"remover":["cano"],"adicionar":[{"em":"rolo","partes":[]}]}
+As specs dessas imagens estão em [`exemplos/`](exemplos).
+
+## Rodar local
+
+```bash
+npm install
+npm start        # http://localhost:5180
 ```
 
-O endereço é o nome da peça (`grupo/filho`) e `null` apaga o campo. O botão Refinar, dentro do claude.ai, usa o mesmo formato.
+Só a interface também abre sem instalar nada: dois cliques em `public/index.html`. Precisa de internet, porque o three.js vem de CDN.
 
-## Aba GPT
+## Servidor MCP
 
-Gera e corrige direto pela API da OpenAI (`/v1/responses`), com a tua chave. Aceita imagem, texto ou os dois. A correção manda a folha das 4 vistas e recebe só o que muda.
-A chave sai da página só pra `api.openai.com`, e só fica guardada no navegador (sem criptografia) se marcar "Lembrar". Não funciona dentro do claude.ai, que bloqueia a chamada.
+Fica em `/api/mcp` (Streamable HTTP). Não guarda nada: a spec vai e volta em cada chamada.
 
-## Grupos, travas e animação
+| Ferramenta | O que faz |
+|---|---|
+| `guia` | Peças, materiais e regras pra escrever uma spec |
+| `validar_spec` | Tipo ou material desconhecido, peça flutuando, enterrada ou escondida, escala absurda |
+| `criar_modelo` | Resumo, problemas e GLB em base64 (`incluir_glb: false` pula o arquivo) |
+| `aplicar_patch` | Aplica só o que muda e devolve a spec corrigida |
+| `renderizar_vistas` | Imagem com FRENTE, LADO, TOPO e 3/4 |
+| `listar_exemplos`, `pegar_exemplo` | Specs prontas de referência |
 
-- **Seleção:** `⌘` ou `Ctrl`+clique soma peças, no 3D ou na lista. Na lista, shift pega o intervalo. `⌘G` agrupa, `⇧⌘G` desfaz o grupo.
-- **Botão direito** na peça: mover pra um grupo, trocar o pivô, travar, animar. Também dá pra arrastar na lista. Trocar de grupo não tira a peça do lugar.
-- **Itens salvos:** botão direito e "Salvar como item" guarda a seleção com cores e animação, pra reusar em outro modelo. Fica no navegador, como os rascunhos.
-- **`rachada`:** silhueta quebrada em placas com miolo aceso nas fendas (`exemplos/espada_lava.spec.json`). O brilho em volta é do motor do jogo: no Godot, ligar o glow no WorldEnvironment.
-- **Travar (`L`)** grava `"travado": true`: a peça não move, não apaga, e a correção da IA não mexe nela.
-- **Animar:** girar, balançar, deslizar e pulsar, com tempo e modo. Fica em `animacoes` na spec e só sai no **GLB**. As contínuas ganham `-loop` no nome, e o Godot liga a repetição sozinho.
+Toda chamada precisa de `Authorization: Bearer <token>`. O token é a variável `BIGORNA_MCP_TOKEN`; sem ela configurada, ninguém entra.
+
+```bash
+cp .env.example .env.local
+openssl rand -hex 32      # gera um token: cola ele no .env.local
+npm start
+```
+
+### Testar com o MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Transporte **Streamable HTTP**, URL `http://localhost:5180/api/mcp` e o cabeçalho `Authorization` com `Bearer <token>`.
+
+### Conectar no Claude Code
+
+```bash
+claude mcp add --transport http bigorna <url>/api/mcp --header "Authorization: Bearer <token>"
+```
+
+### Salvar o GLB direto em disco
+
+Base64 ocupa a conversa da IA. Pra só gravar o arquivo, `/api/glb` recebe a spec e devolve o binário:
+
+```bash
+curl -f <url>/api/glb -H "Authorization: Bearer <token>" --data-binary @exemplos/sofa.spec.json -o sofa.glb
+```
+
+## Deploy na Vercel
+
+1. **Add New > Project** e importa este repositório. O framework (Next.js) é detectado sozinho.
+2. Em **Environment Variables**, cria `BIGORNA_MCP_TOKEN` com um valor longo e aleatório.
+3. **Deploy**. A interface abre na raiz do site, sem senha, e o MCP fica em `/api/mcp`.
+
+A resposta de uma função aceita até 4,5 MB. Se o GLB em base64 passar disso, `criar_modelo` avisa e devolve só o resumo. O que fica salvo na interface (rascunhos, itens, chave do GPT) mora no navegador e é separado por endereço: o site publicado não enxerga o que foi salvo abrindo o arquivo local.
+
+## A spec
+
+```json
+{"nome":"banco","partes":[
+  {"nome":"assento","tipo":"almofada","tamanho":[0.5,0.12,0.4],"estufamento":0.5,"pos":[0,0.5,0],"material":"tecido"},
+  {"nome":"pe","tipo":"cilindro","tamanho":[0.02,0.46],"pos":[0.2,0.23,0.14],"material":"madeira","espelhar":"x"},
+  {"nome":"pe_tras","tipo":"cilindro","tamanho":[0.02,0.46],"pos":[0.2,0.23,-0.14],"material":"madeira","espelhar":"x"}]}
+```
+
+E uma correção traz só o que muda. O endereço é o nome da peça (`grupo/peca`) e `null` apaga o campo:
+
+```json
+{"mudar":{"assento":{"estufamento":0.8}},"remover":["pe_tras"],"adicionar":[{"em":"","partes":[]}]}
+```
+
+Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no botão **Copiar guia** ou na ferramenta `guia`.
+
+## Na interface
+
+- **Outra IA:** copia o guia, manda com as imagens e cola a resposta na aba Spec. **Copiar correção** pede só o que muda.
+- **Aba GPT:** gera e corrige pela API da OpenAI com a tua chave, que só é enviada pra `api.openai.com`. Fica guardada no navegador, sem criptografia, se marcar "Lembrar".
+- **Seleção:** `⌘` ou `Ctrl`+clique soma peças, no 3D ou na lista. `⌘G` agrupa. O botão direito move de grupo, troca o pivô, trava e anima.
+- **Travar (`L`):** a peça não move, não apaga, e a correção da IA não mexe nela.
+- **Animar:** girar, balançar, deslizar e pulsar.
+- **Rascunhos e itens salvos:** ficam no navegador.
 
 ## Exportação
 
 | Formato | Quando usar |
 |---|---|
-| `.glb` | **Padrão, e o certo pra Godot.** Chega completo no Blender e no Godot. |
-| `.fbx` | Binário 7.4. Completo no Blender. No Godot a forma e a cor chegam, mas metal, rugosidade e vidro não (limitação do importador dele). Não leva texturas. |
-| `.stl` | Só a forma, sem material. |
+| GLB | **O padrão.** Leva material, brilho e animação. As contínuas saem com `-loop` no nome, e o Godot repete sozinho |
+| FBX | Completo no Blender. No Godot, perde metal, rugosidade e vidro (limitação do importador dele). Sem animação nem textura |
+| STL | Só a forma |
 
-Dentro do claude.ai, `.glb` e `.fbx` saem num `.zip`, porque lá esses formatos soltos são recusados.
+O brilho em volta da `lava` é do motor do jogo: no Godot, liga o Glow no WorldEnvironment.
 
-## Teste
+## Organização
 
-`npm install && npm test` exporta pelo botão no Chrome, importa no Blender e no Godot e confere cada peça: posição,
-escala, triângulos, hierarquia e material. Roda como página local e simulando o claude.ai.
-Antes disso, `test/patch.mjs` confere a correção por diferença e a interface, e
-`test/anim.mjs` confere grupos, travas e a animação (inclusive a pose no Godot).
-Caminhos alternativos: variáveis `CHROME`, `BLENDER` e `GODOT`.
+```
+public/index.html          interface
+public/motor/bigorna.js    spec -> peças -> GLB/FBX, correção e animação (navegador e Node)
+public/motor/guia.js       o que a IA precisa saber
+public/motor/validar.js    problemas da spec
+public/motor/vistas.js     desenha as 4 vistas sem navegador
+lib/  app/api/             servidor MCP
+exemplos/  test/
+```
+
+Peça nova: a geometria entra em `makePart` e o nome em `TIPOS` (`bigorna.js`), mais uma linha no `KIT` (`guia.js`).
+
+## Testes
+
+```bash
+node test/motor.mjs    # motor no Node, rápido
+npm run test:mcp       # compila e testa o servidor MCP
+npm test               # tudo
+```
+
+O `npm test` completo usa Chrome, Blender e Godot instalados, porque confere cada peça exportada nos programas de destino. Caminhos alternativos nas variáveis `CHROME`, `BLENDER` e `GODOT`. `node scripts/fotos.mjs` refaz as imagens deste README.
+
+## Licença
+
+Veja [LICENSE](LICENSE).

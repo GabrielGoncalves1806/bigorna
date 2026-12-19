@@ -7,3 +7,5 @@ test/out/
 next-env.d.ts
 *.tsbuildinfo
 .DS_Store
+# recriado pelo next dev
+AGENTS.md
