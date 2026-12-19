@@ -206,6 +206,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <div class="file"><span id="badgeName">Carregando…</span><i class="tag" id="badgeTag" style="font-style:normal" hidden>exemplo</i></div>
     <div class="grow"></div>
     <div class="top-play" id="tPlayBox" hidden><button class="btn" id="tPlay" type="button" title="Tocar ou parar a animação (espaço)"><svg class="i" viewBox="0 0 16 16"><path id="tIcon" d="M5 3l8 5-8 5z"/></svg><span id="tPlayT">Tocar</span></button><select class="field" id="tAnim" aria-label="Qual animação tocar" hidden></select></div>
+    <button class="btn" id="fRec" type="button" title="O Chrome pede permissão de novo quando é reaberto" hidden>Reconectar pasta</button>
     <button class="btn ghost" id="bNew" type="button" title="Novo em branco"><svg class="i" viewBox="0 0 16 16"><path d="M9 2H4v12h8V5zM9 2v3h3"/></svg><span class="txt">Novo</span></button>
     <label class="btn ghost" for="glbIn" title="Abrir .glb ou spec .json"><svg class="i" viewBox="0 0 16 16"><path d="M2 12.500V3.500h4l1.500 2H14v7z"/></svg><span class="txt">Abrir</span></label>
     <input id="glbIn" type="file" accept=".glb,.json,model/gltf-binary,application/json" multiple hidden>
@@ -389,9 +390,14 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
       </div>
 
       <div class="pane" id="p_arq" role="tabpanel" aria-labelledby="t_arq" hidden>
+        <section class="blk" id="fBox">
+          <h2>Pasta no computador</h2>
+          <p class="hint" id="fTxt"></p>
+          <div class="row" style="margin-top:8px"><button class="btn" id="fPick" type="button">Escolher pasta</button><button class="btn" id="fZip" type="button" title="Um .zip com todos os rascunhos e itens">Baixar tudo</button></div>
+        </section>
         <section class="blk">
           <h2>Rascunhos</h2>
-          <p class="hint" id="draftHint">Só entra aqui o que você salvar. Fica guardado neste navegador.</p>
+          <p class="hint" id="draftHint">Só entra aqui o que você salvar.</p>
           <ul class="saved" id="drafts"></ul>
         </section>
         <section class="blk">
@@ -578,7 +584,7 @@ function applySpec(spec,o){
   refreshSel();
   if(o.sheet!==false)makeSheet().catch(function(){});/* desenha as vistas já nesta linha, com o modelo parado */
   if(tocando)playAnim(tempo);
-  if(!o.example)keepLast(spec);
+  if(!o.example){keepLast(spec);folderOpenNow()}
   gptSwap(spec.nome);
 }
 
@@ -919,6 +925,7 @@ function writeList(key,l){
 function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 async function saveDraft(){
   if(S.kind!=='spec'||!S.spec||!S.spec.partes.length)return;
+  var pronta=folderAsk();/* precisa ser já no clique: o Chrome só mostra a permissão se a pessoa acabou de clicar */
   stopAnim();
   var l=readList(DKEY),txt=JSON.stringify(S.spec),nome=S.spec.nome||'modelo',tris=countTris(holder);
   if(!l){log('Não consegui ler os rascunhos deste navegador. Baixa a spec pra não perder.','bad');return}
@@ -927,7 +934,7 @@ async function saveDraft(){
   try{await makeSheet();var c=document.createElement('canvas');c.width=c.height=96;c.getContext('2d').drawImage($('sheet'),548,548,440,440,0,0,96,96);thumb=c.toDataURL('image/jpeg',.8)}catch(e){}
   l=readList(DKEY)||l;/* outra aba pode ter salvado enquanto a miniatura renderizava */
   l.unshift({id:newId(),nome:nome,quando:Date.now(),tris:tris,thumb:thumb,spec:JSON.parse(txt)});
-  if(writeList(DKEY,l)){log('Rascunho de '+nome+' salvo. Está na aba Arquivos.','ok');renderDrafts()}
+  if(writeList(DKEY,l)){log('Rascunho de '+nome+' salvo. Está na aba Arquivos.','ok');renderDrafts();await pronta;folderPut(DKEY,l[0])}
 }
 /* Linha de rascunho ou item: miniatura, nome, detalhe e apagar em dois cliques */
 function savedRow(key,d,sub,open,redraw){
@@ -937,7 +944,7 @@ function savedRow(key,d,sub,open,redraw){
   x.className='btn ghost ico del';x.textContent='×';x.setAttribute('aria-label','Apagar '+d.nome);
   x.addEventListener('click',function(){
     if(!x.classList.contains('sure')){x.classList.add('sure');x.textContent='Apagar?';return}
-    var now=readList(key);if(now&&writeList(key,now.filter(function(q){return q.id!==d.id})))redraw();
+    var pronta=folderAsk(),now=readList(key);if(now&&writeList(key,now.filter(function(q){return q.id!==d.id}))){redraw();pronta.then(function(){folderDrop(key,d)})}
   });
   x.addEventListener('blur',function(){x.classList.remove('sure');x.textContent='×'});
   li.appendChild(b);li.appendChild(x);return li;
@@ -971,6 +978,7 @@ function itemThumb(node){
 }
 function saveItem(){
   if(!S.sel||S.kind!=='spec')return;
+  var pronta=folderAsk();
   if(selPaths().length>1){if(blocked(selPaths()))return;wrapSel();if(selPaths().length>1){var pp=selPaths()[0].slice(0,-1);if(!pp.length||nodeRef(S.spec,pp).n.partes.length!==selPaths().length)return;pickSel(pp)}}
   var l=readList(IKEY);if(!l){log('Este navegador não deixa guardar itens.','bad');return}
   var src=nodeRef(S.spec,S.sel).n,at=addrOf(S.spec,src),n=JSON.parse(JSON.stringify(src)),up=S.sel.slice(0,-1),mat=heirMat(S.spec,up),pm=pathMat(S.spec,up);
@@ -988,7 +996,7 @@ function saveItem(){
   });
   var t=itemThumb(n);
   l.unshift(JSON.parse(JSON.stringify({id:newId(),nome:n.nome,tris:t.tris,thumb:t.thumb,peca:n,materiais:mats,animacoes:an})));
-  if(writeList(IKEY,l)){log('Item '+n.nome+' salvo'+(Object.keys(an).length?' com a animação':'')+'. Está na aba Arquivos e na lista de peças.','ok');renderItems()}
+  if(writeList(IKEY,l)){log('Item '+n.nome+' salvo'+(Object.keys(an).length?' com a animação':'')+'. Está na aba Arquivos e na lista de peças.','ok');renderItems();pronta.then(function(){folderPut(IKEY,l[0])})}
 }
 function addItem(d){
   if(S.kind!=='spec'||!S.spec){log('Abre um modelo ou clica em Novo pra colocar o item.','warn');return}
@@ -1021,6 +1029,134 @@ $('bSave').addEventListener('click',saveDraft);
 window.addEventListener('storage',function(e){if(e.key===DKEY)renderDrafts();if(e.key===IKEY)renderItems()});
 document.addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&String(e.key).toLowerCase()==='s'){e.preventDefault();if(!S.busy)saveDraft()}});
 renderDrafts();renderItems();
+
+/* ---------- pasta no computador: cada rascunho e item também vira um arquivo ----------
+   O navegador continua com a cópia dele. Na união dos dois lados nada é apagado: o que falta em um vem do outro. */
+var F={h:null,ok:false,fila:Promise.resolve(),t:0,dica:''},DIRS={};DIRS[DKEY]='rascunhos';DIRS[IKEY]='itens';
+var temPasta=typeof window.showDirectoryPicker==='function'&&!window.claude;
+function fdb(modo,fn){
+  return new Promise(function(ok,no){
+    var q=indexedDB.open('bigorna',1);q.onupgradeneeded=function(){q.result.createObjectStore('cfg')};q.onerror=function(){no(q.error)};
+    q.onsuccess=function(){var t=q.result.transaction('cfg',modo),r=fn(t.objectStore('cfg'));t.oncomplete=function(){ok(r&&r.result);q.result.close()};t.onerror=t.onabort=function(){no(t.error);q.result.close()}};
+  });
+}
+function folderUi(){
+  $('fPick').hidden=!temPasta;$('fRec').hidden=!F.h||F.ok;
+  $('fPick').textContent=!F.h?'Escolher pasta':F.ok?'Trocar pasta':'Reconectar';
+  $('fTxt').textContent=!temPasta?'Este navegador não grava em pasta. Use "Baixar tudo" de vez em quando pra ter uma cópia.':!F.h?'Hoje teus modelos ficam só dentro deste navegador. Escolhe uma pasta e cada salvo vira um arquivo nela.':F.ok?'Gravando em "'+F.h.name+'". Cada salvo vira um arquivo .json.':'A pasta "'+F.h.name+'" está desconectada. Reconecta pra voltar a gravar nela; até lá fica tudo no navegador.';
+}
+/* Uma operação por vez, pra duas gravações não se atropelarem */
+function folderDo(fn){var p=F.fila.then(fn);F.fila=p.catch(function(){});return p}
+function folderFail(e){
+  if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError')){F.ok=false;folderUi()}
+  log(e&&e.name==='NotFoundError'?'A pasta não foi encontrada (mudou de lugar?). Escolhe ela de novo na aba Arquivos. O modelo está salvo no navegador.':'Não consegui gravar na pasta'+(e&&e.message?' ('+e.message+')':'')+'. O modelo está salvo no navegador.','bad');
+}
+function fileName(key,d){return slug(d.nome).slice(0,60)+'__'+d.id.replace(/[^\w-]/g,'_')+(key===DKEY?'.spec.json':'.item.json')}
+function fileText(key,d){
+  var m={id:d.id,quando:d.quando||null,tris:d.tris||0};
+  return key===DKEY?fmtSpec(Object.assign({},d.spec,{_salvo:m})):JSON.stringify({nome:d.nome,materiais:d.materiais,animacoes:d.animacoes,peca:d.peca,_salvo:m},null,1);
+}
+async function putFile(dir,nome,txt){
+  var f=await dir.getFileHandle(nome,{create:true}),w=await f.createWritable();
+  try{await w.write(txt);await w.close()}catch(e){try{await w.abort()}catch(x){}throw e}
+  if((await (await f.getFile()).text())!==txt)throw new Error('o arquivo '+nome+' não ficou igual');/* confere lendo de volta */
+}
+/* Arquivo -> rascunho ou item. Spec solta que a pessoa jogou na pasta também vale. */
+function fromFile(key,nome,txt,mod){
+  var j=JSON.parse(txt),m=j._salvo||{},d={id:m.id||'arq_'+nome,quando:m.quando||mod,tris:m.tris||0,thumb:'',arq:nome};delete j._salvo;
+  if(key===DKEY){if(!Array.isArray(j.partes))throw new Error('sem a lista "partes"');d.nome=j.nome||nome.replace(/\.(spec\.)?json$/,'');d.spec=j}
+  else{if(!j.peca||!j.peca.tipo)throw new Error('sem a peça');d.nome=j.nome||j.peca.nome;d.peca=j.peca;d.materiais=j.materiais||{};d.animacoes=j.animacoes||{}}
+  return d;
+}
+async function listDir(key){
+  var dir=await F.h.getDirectoryHandle(DIRS[key],{create:true}),r=[];
+  for await(var e of dir.entries()){
+    if(e[1].kind!=='file'||!/\.json$/i.test(e[0])||e[0].charAt(0)==='.')continue;
+    try{var f=await e[1].getFile();r.push(fromFile(key,e[0],await f.text(),f.lastModified))}catch(x){if(x.name==='NotAllowedError')throw x;log('Pulei '+DIRS[key]+'/'+e[0]+': '+x.message+'.','warn')}
+  }
+  return {dir:dir,l:r};
+}
+function thumbOf(key,d){
+  try{
+    var sp=key===DKEY?d.spec:{materiais:d.materiais};registerSpecMaterials(sp);
+    var t=itemThumb(key===DKEY?{tipo:'grupo',nome:'m',facetado:sp.facetado,variar_cor:sp.variar_cor,partes:sp.partes}:d.peca);d.thumb=t.thumb;d.tris=t.tris;
+  }catch(e){}
+}
+async function folderSync(){
+  var pra=0,de=0;
+  for(var key of [DKEY,IKEY]){
+    var d=await listDir(key),aqui=readList(key),ids={},mudou=false,novos=[];if(!aqui)continue;
+    d.l.forEach(function(x){ids[x.id]=x});
+    for(var i=0;i<aqui.length;i++){
+      var a=aqui[i],f=ids[a.id];
+      if(!f){await putFile(d.dir,fileName(key,a),fileText(key,a));pra++;continue}
+      /* editado direto no arquivo: vale o arquivo, porque aqui um salvo nunca é reescrito */
+      var igual=key===DKEY?JSON.stringify(f.spec)===JSON.stringify(a.spec):JSON.stringify([f.peca,f.materiais,f.animacoes])===JSON.stringify([a.peca,a.materiais||{},a.animacoes||{}]);
+      if(!igual){thumbOf(key,f);f.quando=a.quando;aqui[i]=f;mudou=true;de++}
+      delete ids[a.id];
+    }
+    aqui.forEach(function(a){delete ids[a.id]});
+    Object.keys(ids).forEach(function(k){thumbOf(key,ids[k]);novos.push(ids[k]);de++});
+    if(novos.length||mudou){
+      /* relê antes de gravar: pode ter entrado um salvo enquanto a pasta era lida */
+      var agora=readList(key)||aqui,por={};aqui.forEach(function(a){por[a.id]=a});agora=agora.map(function(a){return por[a.id]||a}).concat(novos).sort(function(a,b){return (b.quando||0)-(a.quando||0)});writeList(key,agora);
+    }
+  }
+  if(S.spec)registerSpecMaterials(S.spec);/* as miniaturas mexeram na paleta; volta a do modelo aberto */
+  renderDrafts();renderItems();
+  return {pra:pra,de:de};
+}
+function folderStart(){
+  F.ok=true;folderUi();
+  return folderDo(folderSync).then(function(r){
+    var t=[];if(r.pra)t.push(r.pra+(r.pra===1?' modelo foi':' modelos foram')+' pra pasta');if(r.de)t.push(r.de+(r.de===1?' veio':' vieram')+' dela');
+    log('Pasta "'+F.h.name+'" conectada'+(t.length?': '+t.join(' e '):'')+'.','ok');folderOpenNow();
+  }).catch(folderFail);
+}
+async function folderPick(){
+  if(!temPasta)return;
+  if(F.h&&!F.ok){await folderAsk();return}
+  var h;try{h=await window.showDirectoryPicker({id:'bigorna',mode:'readwrite',startIn:'documents'})}catch(e){if(!e||e.name!=='AbortError')log('Não consegui abrir essa pasta'+(e&&e.message?' ('+e.message+')':'')+'.','bad');return}
+  F.h=h;try{await fdb('readwrite',function(s){return s.put(h,'pasta')})}catch(e){log('Vou gravar na pasta, mas este navegador não vai lembrar dela depois.','warn')}
+  await folderStart();
+}
+/* Pede a permissão de novo, se precisar. Só funciona logo depois de um clique. Nunca rejeita. */
+function folderAsk(){
+  if(!F.h||F.ok)return Promise.resolve(F.ok);
+  return F.h.requestPermission({mode:'readwrite'}).then(function(p){
+    if(p!=='granted'){log('Sem permissão, a pasta segue desconectada. Está tudo salvo no navegador.','warn');return false}
+    return folderStart().then(function(){return F.ok});
+  }).catch(function(e){folderFail(e);return false});
+}
+function folderPut(key,d){
+  if(!F.ok)return;
+  return folderDo(async function(){await putFile(await F.h.getDirectoryHandle(DIRS[key],{create:true}),d.arq||fileName(key,d),fileText(key,d))}).catch(folderFail);
+}
+/* Apagar move pra lixeira/: some da ferramenta, mas dá pra recuperar */
+function folderDrop(key,d){
+  if(!F.ok)return;
+  return folderDo(async function(){
+    var dir=await F.h.getDirectoryHandle(DIRS[key],{create:true}),l=(await listDir(key)).l.filter(function(x){return x.id===d.id}),lx=await F.h.getDirectoryHandle('lixeira',{create:true});
+    for(var x of l){await putFile(lx,x.arq,await (await (await dir.getFileHandle(x.arq)).getFile()).text());await dir.removeEntry(x.arq)}
+  }).catch(folderFail);
+}
+/* O modelo aberto, mesmo sem salvar, fica em projeto_aberto.spec.json */
+function folderOpenNow(){
+  if(!F.ok)return;clearTimeout(F.t);
+  F.t=setTimeout(function(){if(!F.ok||S.kind!=='spec'||!S.spec||!S.spec.partes.length)return;var t=fmtSpec(S.spec);folderDo(function(){return putFile(F.h,'projeto_aberto.spec.json',t)}).catch(folderFail)},1200);
+}
+$('fPick').addEventListener('click',folderPick);$('fRec').addEventListener('click',folderAsk);
+$('fZip').addEventListener('click',function(){
+  var enc=new TextEncoder(),l=[];[DKEY,IKEY].forEach(function(k){(readList(k)||[]).forEach(function(d){l.push({name:DIRS[k]+'/'+(d.arq||fileName(k,d)),data:enc.encode(fileText(k,d))})})});
+  if(!l.length){log('Ainda não tem nada salvo.','');return}
+  save('bigorna_'+new Date().toISOString().slice(0,10)+'.zip',makeZip(l));
+});
+folderUi();
+if(temPasta)fdb('readonly',function(s){return s.get('pasta')}).then(async function(h){
+  if(!h||F.h)return;F.h=h;folderUi();
+  if(await h.queryPermission({mode:'readwrite'})==='granted')await folderStart();
+  else log('A pasta "'+h.name+'" precisa ser reconectada: o botão está no topo.','warn');
+}).catch(function(){});
 
 /* ---------- editor estilo SketchUp: desenhar e puxar ---------- */
 var overlay=new THREE.Group();helpers.add(overlay);

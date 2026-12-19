@@ -106,7 +106,7 @@ Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no
 - **Seleção:** `⌘` ou `Ctrl`+clique soma peças, no 3D ou na lista. `⌘G` agrupa. O botão direito move de grupo, troca o pivô, trava e anima.
 - **Travar (`L`):** a peça não move, não apaga, e a correção da IA não mexe nela.
 - **Animar:** girar, balançar, deslizar e pulsar.
-- **Rascunhos e itens salvos:** ficam no navegador.
+- **Rascunhos e itens salvos:** ficam no navegador e, se escolher uma pasta na aba Arquivos (Chrome ou Edge), também viram arquivos `.json` em `rascunhos/` e `itens/`. Apagar move pra `lixeira/`. O modelo aberto fica em `projeto_aberto.spec.json`. O Chrome pede permissão de novo quando é reaberto.
 
 ## Exportação
 
