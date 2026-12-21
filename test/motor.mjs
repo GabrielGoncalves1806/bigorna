@@ -25,6 +25,19 @@ is(perto(tam(geo({})), tam(geo({ estufamento: .4 }))), 'padrão 0,4');
   is(!borda, 'a luz vira a aresta sem quina', borda); is(p.count === 386 && I.length / 3 === 768, '8x8 por face', [p.count, I.length / 3]);
 }
 
+console.log('caixa de borda redonda');
+{
+  /* a caixa certa é igual dos dois lados: cada ponto tem o espelhado em x e em y */
+  const torta = (tamanho, chanfro, tipo = 'caixa') => {
+    let g; monta({ partes: [{ nome: 'x', tipo, tamanho, chanfro, borda: 'redonda', pos: [0, 5, 0] }] }).root.traverse(q => { if (q.isMesh) g = q.geometry });
+    const p = g.attributes.position, K = new Set(); for (let i = 0; i < p.count; i++) K.add([p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 1e4) + 0).join());
+    const tem = (x, y, z) => { for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) if (K.has([x + a + 0, y + b + 0, z + c + 0].join())) return true; return false };
+    return [...K].some(k => { const [x, y, z] = k.split(',').map(Number); return !tem(-x, y, z) || !tem(x, -y, z) });
+  };
+  const ruins = []; for (const w of [.18, .34, .57, .8, 1.52]) for (const h of [.12, .26, .62, .9]) for (const d of [.22, .3, .6, .86]) for (const f of [.07, .13, .2, .3]) { const c = +(Math.min(w, h, d) * f).toFixed(3); if (torta([w, h, d], c)) ruins.push([w, h, d, c]) }
+  is(!ruins.length, '320 medidas diferentes sem nenhum canto torto', [ruins.length, ruins[0]]); is(!torta([.8, .62, .6], .1) && !torta([.8, .62, .6], .1, 'vidro'), 'nem na cabeça do robô da logo, nem no vidro');
+}
+
 console.log('lamina');
 const malha = (o, raiz = {}) => { const m = monta({ ...raiz, partes: [].concat(o) }), l = []; m.root.traverse(q => { if (q.isMesh) l.push(q) }); return { w: m.w, l, g: l[0]?.geometry } };
 const arestas = g => { const p = g.attributes.position, I = g.index ? [...g.index.array] : [...Array(p.count).keys()], k = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 1e5)).join(), E = {}; let vol = 0; const v = [0, 1, 2].map(() => new T.Vector3()); for (let i = 0; i < I.length; i += 3) { v.forEach((q, j) => q.fromBufferAttribute(p, I[i + j])); vol += v[0].dot(v[1].clone().cross(v[2])) / 6; for (let j = 0; j < 3; j++) { const a = k(I[i + j]), b = k(I[i + (j + 1) % 3]); if (a !== b) E[a + '|' + b] = (E[a + '|' + b] || 0) + 1 } } return { vol, abertas: Object.keys(E).filter(q => E[q] !== E[q.split('|').reverse().join('|')]).length } };

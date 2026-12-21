@@ -127,6 +127,8 @@ function roundShape(hw,hh,k,soft){
     sh.lineTo(hw,hh-k);sh.absarc(hw-k,hh-k,k,0,Math.PI/2,false);
     sh.lineTo(-hw+k,hh);sh.absarc(-hw+k,hh-k,k,Math.PI/2,Math.PI,false);
     sh.lineTo(-hw,-hh+k);sh.absarc(-hw+k,-hh+k,k,Math.PI,Math.PI*1.5,false);
+    /* onde a reta encontra a curva o ponto sai duas vezes, às vezes com 1e-17 de diferença: a quina do three.js se perde nessa parede de tamanho zero e entorta o canto */
+    var pts=sh.getPoints(2);return new THREE.Shape(pts.filter(function(p,i){return p.distanceTo(pts[(i+1)%pts.length])>1e-7}));
   }else{
     sh.moveTo(-hw+k,-hh);sh.lineTo(hw-k,-hh);sh.lineTo(hw,-hh+k);sh.lineTo(hw,hh-k);
     sh.lineTo(hw-k,hh);sh.lineTo(-hw+k,hh);sh.lineTo(-hw,hh-k);sh.lineTo(-hw,-hh+k);sh.closePath();
