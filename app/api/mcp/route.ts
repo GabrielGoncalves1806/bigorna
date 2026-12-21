@@ -1,7 +1,7 @@
 import { createMcpHandler } from 'mcp-handler';
 import { z } from 'zod';
 import { comToken } from '../../../lib/auth';
-import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, textoDaSpec } from '../../../lib/bigorna';
+import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, recursos, textoDaSpec } from '../../../lib/bigorna';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -93,10 +93,10 @@ const handler = createMcpHandler(
 
     server.registerTool('listar_exemplos', {
       title: 'Listar exemplos',
-      description: 'Specs prontas que servem de referência.',
+      description: 'Specs prontas que servem de referência. O campo "usa" diz o que cada uma ensina: abra a que usa os recursos do que você vai modelar.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
-    }, async () => ({ content: [texto(exemplos().map((e) => ({ nome: e.nome, pecas: e.spec.partes.length, caracteres: e.texto.length, animacoes: Object.keys(e.spec.animacoes ?? {}) })))] }));
+    }, async () => ({ content: [texto(exemplos().map((e) => ({ nome: e.nome, usa: recursos(e.spec), pecas: e.spec.partes.length, caracteres: e.texto.length, animacoes: Object.keys(e.spec.animacoes ?? {}) })))] }));
 
     server.registerTool('pegar_exemplo', {
       title: 'Pegar exemplo',

@@ -139,6 +139,24 @@ export function guia(): string {
   return `Paleta de materiais: ${G.palText()}.\n\n${G.KIT}\n${G.RULES}\nFormato da spec: {"nome":"...","materiais":{...},"partes":[...]}\n\nPra corrigir um modelo use aplicar_patch com {"mudar":{"grupo/peca":{"campo":valor}},"remover":["peca"],"adicionar":[{"em":"grupo","partes":[...]}]}. null apaga o campo.`;
 }
 
+/** O que um exemplo ensina: operadores e texturas que ele usa, pra IA escolher qual abrir. */
+const OPERADORES = ['cortar', 'intersectar', 'unir', 'distribuir', 'deformar', 'voxelizar', 'subtrair', 'repetir', 'espelhar', 'facetado', 'variar_cor', 'manchas'];
+export function recursos(spec: Spec): string[] {
+  const r = new Set<string>();
+  const anda = (l: any) => {
+    for (const p of [l ?? []].flat()) {
+      if (!p || typeof p !== 'object') continue;
+      for (const k of OPERADORES) if (p[k]) r.add(k);
+      if (['varredura', 'massa', 'decalque', 'rachada', 'aneis', 'lamina'].includes(p.tipo)) r.add(p.tipo);
+      for (const k of ['partes', 'cortar', 'intersectar']) anda(p[k]);
+    }
+  };
+  anda([spec, ...spec.partes]);
+  if (Object.values(spec.materiais ?? {}).some((m: any) => m?.textura)) r.add('textura');
+  if (Object.keys(spec.animacoes ?? {}).length) r.add('animacoes');
+  return [...r];
+}
+
 const PASTA = join(process.cwd(), 'exemplos');
 export function exemplos() {
   return readdirSync(PASTA).filter((f) => f.endsWith('.spec.json')).sort().map((f) => {

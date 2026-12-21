@@ -22,7 +22,7 @@ try {
   const ini = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'teste', version: '1' } }); is(ini.serverInfo.name === 'bigorna', 'inicializa');
   const l = (await rpc('tools/list', {})).tools.map(t => t.name).sort(); is(l.join() === 'aplicar_patch,criar_modelo,guia,listar_exemplos,pegar_exemplo,renderizar_vistas,validar_spec', 'lista as 7', l);
   is(/"almofada"/.test(txt(await usa('guia'))) && /REGRAS/.test(txt(await usa('guia'))), 'guia traz KIT e RULES com almofada');
-  const ex = JSON.parse(txt(await usa('listar_exemplos'))); is(ex.some(e => e.nome === 'sofa') && ex.length >= 7, 'lista exemplos', ex);
+  const ex = JSON.parse(txt(await usa('listar_exemplos'))); is(ex.some(e => e.nome === 'sofa') && ex.length >= 7, 'lista exemplos', ex); is(ex.find(e => e.nome === 'lampiao').usa.includes('cortar') && ex.find(e => e.nome === 'mimico').usa.join().includes('animacoes') && !ex.find(e => e.nome === 'sofa').usa.includes('cortar'), 'e diz o que cada um ensina', ex.map(e => [e.nome, e.usa]));
   const sofa = JSON.parse(txt(await usa('pegar_exemplo', { nome: 'sofa' }))); is(sofa.partes.some(p => p.tipo === 'almofada'), 'pega exemplo');
   const pn = JSON.parse(txt(await usa('pegar_exemplo', { nome: 'pinheiro_lowpoly' }))), fx = JSON.parse(txt(await usa('aplicar_patch', { spec: pn, patch: { facetado: true, variar_cor: false } }), 1)); is(pn.variar_cor > 0 && fx.facetado === true && fx.variar_cor === false && /"lamina"/.test(txt(await usa('guia'))), 'lamina, facetado e variar_cor chegam pelo MCP');
   is((await usa('pegar_exemplo', { nome: '../package' })).isError, 'nome inválido não lê arquivo de fora');
