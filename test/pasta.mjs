@@ -17,6 +17,8 @@ try {
     // permissão como no Chrome de verdade: cai ao reabrir a página, e volta com requestPermission
     window.__perm = sessionStorage.getItem('perm') || 'granted'; const P = FileSystemHandle.prototype; P.queryPermission = async () => window.__perm; P.requestPermission = async () => { window.__pediu = (window.__pediu || 0) + 1; return window.__perm = window.__nega ? 'denied' : 'granted' };
     window.__ler = async () => { const o = {}; const w = async (d, p) => { for await (const [n, h] of d.entries()) h.kind === 'file' ? o[p + n] = await (await h.getFile()).text() : await w(h, p + n + '/') }; await w(await window.__raiz(), ''); return o };
+    /* a página pode trocar um arquivo entre listar e abrir: lê a pasta de novo */
+    const ler = window.__ler; window.__ler = async () => { for (let i = 0; ; i++) try { return await ler() } catch (e) { if (e.name !== 'NotFoundError' || i > 20) throw e } };
     window.__grava = async (p, t) => { let d = await window.__raiz(); const l = p.split('/'), n = l.pop(); for (const q of l) d = await d.getDirectoryHandle(q, { create: true }); const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(t); await w.close() };
   });
   await page.goto(url, { waitUntil: 'networkidle0' });
