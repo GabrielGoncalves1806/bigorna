@@ -194,7 +194,7 @@ try {
 
   console.log('play no topo');
   const topo = () => page.evaluate(() => ({ some: document.getElementById('tPlayBox').hidden, txt: document.getElementById('tPlayT').textContent, lista: document.getElementById('tAnim').hidden ? null : [...document.getElementById('tAnim').options].map(o => o.value).join(), qual: document.getElementById('tAnim').value, aba: document.getElementById('aPlay').getAttribute('aria-label') }));
-  await page.click('#t_criar'); let tp = await topo(); is(!tp.some && tp.txt === 'Tocar' && tp.lista === 'ligada,abrir', 'aparece com as animações do modelo', tp);
+  await page.click('#t_gerar'); let tp = await topo(); is(!tp.some && tp.txt === 'Tocar' && tp.lista === 'ligada,abrir', 'aparece com as animações do modelo', tp);
   await page.click('#tPlay'); await frame(); await frame(); await frame(); tp = await topo(); is(tp.txt === 'Parar' && tp.aba === 'Parar' && !same(b0, await boxes()), 'toca de qualquer aba, junto com o botão da aba Animar', tp);
   await page.select('#tAnim', 'abrir'); tp = await topo(); is(tp.txt === 'Parar' && tp.qual === 'abrir' && await page.$eval('#aSel', e => e.value) === 'abrir', 'escolher outra já toca', tp);
   await page.click('#tPlay'); is((await topo()).txt === 'Tocar' && same(b0, await boxes()), 'parar volta pro lugar');

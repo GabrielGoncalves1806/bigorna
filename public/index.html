@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Bigorna</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1d21'/%3E%3Cpath transform='translate(3 5) scale(.88)' fill='%23ff7d33' d='M10 4H28V9L23 13H20V15L25 18V21H6V18L11 15V13ZM8 4V10.400L1 6V4Z'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1d21'/%3E%3Cpath transform='translate(4 4.600) scale(.95)' fill='%23ff7d33' d='M3 2H16L20 6V9L17.500 11.250H3ZM3 12.750H18L22 16.500V18.500L18 22H3Z'/%3E%3C/svg%3E">
 <meta name="claude:search" content="Bigorna: ferramenta de modelagem 3D por blocos feita pra IA. Gera modelos a partir de imagens de referência com um kit de peças, mostra frente, lado, topo e 3/4, corrige só o que mudou e exporta GLB, FBX e STL. Abre .glb no navegador. Interface de editor 3D em tela cheia.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -60,7 +60,7 @@ h2{font:600 12.5px var(--font-b);margin:0 0 8px}
 /* topo */
 .bar{display:flex;align-items:center;gap:6px;flex:none;min-height:46px;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;font:600 14px var(--font-b);letter-spacing:-.01em;margin:0}
-.brand svg{width:24px;height:16px;fill:var(--accent)}
+.brand svg{width:18px;height:19px;fill:var(--accent)}
 .brand a{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
 .pub{width:min(360px,calc(100vw - 32px));padding:18px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
 .pub::backdrop{background:rgb(0 0 0/.5)}
@@ -74,8 +74,8 @@ h2{font:600 12.5px var(--font-b);margin:0 0 8px}
 .exp{display:flex}.exp .field{width:132px;border-radius:6px 0 0 6px;border-right:0}.exp .btn{border-radius:0 6px 6px 0}
 
 /* três colunas */
-.app{flex:1;min-height:0;display:grid;grid-template-columns:268px minmax(0,1fr) 336px}
-.side{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel)}
+.app{--esq:268px;--dir:336px;flex:1;min-height:0;display:grid;grid-template-columns:var(--esq) minmax(0,1fr) var(--dir)}
+.side{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel)}
 .left{border-right:1px solid var(--line)}.right{border-left:1px solid var(--line)}
 .blk{padding:12px}
 .blk+.blk{border-top:1px solid var(--line)}
@@ -153,6 +153,17 @@ h2{font:600 12.5px var(--font-b);margin:0 0 8px}
 .stats .warn{color:var(--warn)}.stats .bad{color:var(--bad)}
 
 /* abas */
+.puxa{position:absolute;top:0;bottom:0;width:9px;z-index:3;cursor:col-resize;touch-action:none}
+.left .puxa{right:-5px}.right .puxa{left:-5px}
+.puxa::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:3px;background:var(--accent);opacity:0;transition:opacity .12s}
+.puxa:hover::after,.puxa:focus-visible::after,.puxa.on::after{opacity:1}.puxa:focus-visible{outline:none}
+body.puxando,body.puxando *{cursor:col-resize!important;user-select:none}
+.modo{display:flex;gap:2px;flex:none;margin:12px 12px 0;padding:3px;background:var(--field);border-radius:8px}.modo[hidden]{display:none}
+.modo button{flex:1;height:28px;border:0;border-radius:6px;background:none;color:var(--mute);font:500 12.5px var(--font-b);cursor:pointer}
+.modo button:hover{color:var(--ink)}.modo button[aria-selected=true]{background:var(--raise);color:var(--ink)}.modo button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.passo{display:flex;align-items:center;gap:8px}.passo i{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:600 11.5px/20px var(--font-b);text-align:center}
+#specSum{margin:0;font-weight:500}.ler pre{margin:8px 0;padding:9px 10px;overflow:auto;background:var(--field);border-radius:6px;font:11.5px/1.55 var(--font-m)}
+.ler dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:12px}.ler dt{font-family:var(--font-m)}.ler dd{margin:0;color:var(--mute)}
 .tabs{display:flex;gap:0;flex:none;padding:0 6px;overflow-x:auto;border-bottom:1px solid var(--line)}
 .tab{font:500 12.5px var(--font-b);color:var(--mute);background:none;border:0;border-bottom:2px solid transparent;padding:10px 7px 9px;cursor:pointer;flex:none}
 .tab:hover{color:var(--ink)}.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
@@ -194,10 +205,10 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
 #log .ok{color:var(--ok)}#log .bad{color:var(--bad)}#log .warn{color:var(--warn)}
 #log time{font:11px/1.6 var(--font-m);color:var(--mute);flex:none}
 
-@media (max-width:1180px){.app{grid-template-columns:216px minmax(0,1fr) 296px}.bar .txt{display:none}}
+@media (max-width:1180px){.app{--esq:216px;--dir:296px}.bar .txt{display:none}}
 @media (max-width:900px){
   .shell{height:auto}.bar{flex-wrap:wrap}.file{flex:1 1 120px}.grow{display:none}
-  .app{display:flex;flex-direction:column}.col{order:-1}.left,.right{border:0;border-top:1px solid var(--line)}
+  .app{display:flex;flex-direction:column}.puxa{display:none}.col{order:-1}.left,.right{border:0;border-top:1px solid var(--line)}
   .stagewrap{flex:none;height:68dvh;min-height:420px}.stats{flex-wrap:wrap;gap:4px 16px}
   .tlist{max-height:240px}#dHelp{display:none}.pane{overflow:visible}#specTxt{flex:none;height:300px}
   .btn,.field,.drawbar .field{height:36px}.btn.ico{width:36px}.field{font-size:16px}textarea.field{height:auto}
@@ -206,7 +217,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
 
 <div class="shell">
   <header class="bar">
-    <h1 class="brand"><a id="home"><svg viewBox="0 3 29 19" aria-hidden="true"><path d="M10 4H28V9L23 13H20V15L25 18V21H6V18L11 15V13ZM8 4V10.400L1 6V4Z"/></svg>Bigorna</a></h1>
+    <h1 class="brand"><a id="home"><svg viewBox="2 1 21 22" aria-hidden="true"><path d="M3 2H16L20 6V9L17.500 11.250H3ZM3 12.750H18L22 16.500V18.500L18 22H3Z"/></svg>Bigorna</a></h1>
     <div class="file"><span id="badgeName">Carregando…</span><i class="tag" id="badgeTag" style="font-style:normal" hidden>exemplo</i></div>
     <div class="grow"></div>
     <div class="top-play" id="tPlayBox" hidden><button class="btn" id="tPlay" type="button" title="Tocar ou parar a animação (espaço)"><svg class="i" viewBox="0 0 16 16"><path id="tIcon" d="M5 3l8 5-8 5z"/></svg><span id="tPlayT">Tocar</span></button><select class="field" id="tAnim" aria-label="Qual animação tocar" hidden></select></div>
@@ -215,7 +226,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <label class="btn ghost" for="glbIn" title="Abrir .glb ou spec .json"><svg class="i" viewBox="0 0 16 16"><path d="M2 12.500V3.500h4l1.500 2H14v7z"/></svg><span class="txt">Abrir</span></label>
     <input id="glbIn" type="file" accept=".glb,.json,model/gltf-binary,application/json" multiple hidden>
     <button class="btn ghost" id="bSave" type="button" title="Salvar rascunho (⌘S)" disabled><svg class="i" viewBox="0 0 16 16"><path d="M4 2.500h8v11L8 10.500l-4 3z"/></svg><span class="txt">Salvar</span></button>
-    <button class="btn ghost" id="bDlSpec" type="button" title="Baixar a spec (.json)" disabled><svg class="i" viewBox="0 0 16 16"><path d="M8 2v8M5 7.500l3 3 3-3M3 13.500h10"/></svg><span class="txt">Spec</span></button>
+    <button class="btn ghost" id="bDlSpec" type="button" title="Baixar a spec (.json)" disabled><svg class="i" viewBox="0 0 16 16"><path d="M8 2v8M5 7.500l3 3 3-3M3 13.500h10"/></svg><span class="txt">Baixar spec</span></button>
     <button class="btn ghost" id="bPub" type="button" title="Publicar na galeria do site" hidden><svg class="i" viewBox="0 0 16 16"><path d="M8 10V2M5 4.500l3-3 3 3M3 9v4.500h10V9"/></svg><span class="txt">Publicar</span></button>
     <span class="vr"></span>
     <div class="exp"><select class="field" id="xFmt" aria-label="Formato de exportação"><option value="glb">GLB</option><option value="fbx">FBX</option><option value="stlz">STL (Z pra cima)</option><option value="stly">STL (Y pra cima)</option></select><button class="btn primary" id="bExp" type="button" disabled>Exportar</button></div>
@@ -233,6 +244,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
 
   <main class="app">
     <aside class="side left" id="tree" aria-label="Hierarquia do modelo">
+      <div class="puxa" id="puxaE" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Largura do painel da esquerda" title="Arraste pra mudar a largura. Dois cliques voltam ao padrão."></div>
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
         <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>cinta</option><option>varredura</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
@@ -299,27 +311,32 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     </div>
 
     <aside class="side right">
+      <div class="puxa" id="puxaD" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Largura do painel da direita" title="Arraste pra mudar a largura. Dois cliques voltam ao padrão."></div>
       <div class="tabs" role="tablist">
-        <button class="tab" role="tab" type="button" id="t_criar" aria-controls="p_criar" aria-selected="true">Criar</button>
-        <button class="tab" role="tab" type="button" id="t_gpt" aria-controls="p_gpt" aria-selected="false">GPT</button>
+        <button class="tab" role="tab" type="button" id="t_gerar" aria-controls="p_criar" aria-selected="true">Gerar</button>
         <button class="tab" role="tab" type="button" id="t_anim" aria-controls="p_anim" aria-selected="false">Animar</button>
         <button class="tab" role="tab" type="button" id="t_vistas" aria-controls="p_vistas" aria-selected="false">Vistas</button>
         <button class="tab" role="tab" type="button" id="t_spec" aria-controls="p_spec" aria-selected="false">Spec</button>
         <button class="tab" role="tab" type="button" id="t_arq" aria-controls="p_arq" aria-selected="false">Arquivos</button>
       </div>
 
+      <div class="modo" id="modo" role="tablist" aria-label="Como gerar">
+        <button role="tab" type="button" id="t_criar" aria-controls="p_criar" aria-selected="true" title="Usa a IA que você já tem, sem chave">Copiar e colar</button>
+        <button role="tab" type="button" id="t_gpt" aria-controls="p_gpt" aria-selected="false" title="Gera daqui mesmo, com a tua chave da OpenAI">Direto com o GPT</button>
+      </div>
+
       <div class="pane" id="p_criar" role="tabpanel" aria-labelledby="t_criar">
-        <section class="blk">
-          <h2>Referências</h2>
+        <section class="blk stack">
+          <h2 class="passo"><i>1</i>Descreva o modelo</h2>
+          <div><label class="f" for="bName">Nome do objeto</label><input class="field" id="bName" placeholder="ex.: Fornalha"></div>
+          <div><label class="f" for="bDims">Tamanho em metros</label><input class="field" id="bDims" placeholder="ex.: 1,1 de altura"></div>
+          <div><label class="f" for="bNotes">O que não pode errar</label><textarea class="field" id="bNotes" placeholder="ex.: porta com visor redondo à frente, 3 chaminés em cima"></textarea></div>
+          <details><summary>Paleta de cores</summary><div class="pal" id="pal"></div></details>
+        </section>
+        <section class="blk" id="refBox" hidden>
+          <h2>Imagens de referência</h2>
           <p class="hint">Quanto mais alinhadas as vistas, melhor o resultado.</p>
           <div class="refs" id="refs"></div>
-        </section>
-        <section class="blk stack">
-          <h2>Briefing</h2>
-          <div><label class="f" for="bName">Nome do objeto</label><input class="field" id="bName" placeholder="ex.: Fornalha"></div>
-          <div><label class="f" for="bDims">Dimensões alvo (m)</label><input class="field" id="bDims" placeholder="ex.: 1 tile, 1,1 de altura"></div>
-          <div><label class="f" for="bNotes">O que não pode errar</label><textarea class="field" id="bNotes" placeholder="ex.: porta com visor redondo à frente, 3 chaminés em cima"></textarea></div>
-          <details><summary>Paleta</summary><div class="pal" id="pal"></div></details>
         </section>
         <section class="blk" id="aiIn" hidden>
           <h2>Claude</h2>
@@ -333,14 +350,21 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
             <button class="btn" id="bStop" type="button" hidden>Parar</button>
           </div>
         </section>
-        <section class="blk">
-          <h2>Usar outra IA</h2>
-          <p class="hint">Copia, manda junto com as imagens e cola a resposta na aba Spec.</p>
-          <div class="row" style="margin-top:8px">
-            <button class="btn" id="bGuide" type="button" title="Kit completo, pra criar do zero">Copiar guia</button>
-            <button class="btn" id="bFix" type="button" title="Pede só o que muda no modelo atual. Use na mesma conversa em que mandou o guia.">Copiar correção</button>
-          </div>
-          <div id="guideBox" style="margin-top:8px" hidden><textarea class="field mono" id="guideTxt" readonly aria-label="Texto pra outra IA" style="min-height:120px"></textarea></div>
+        <section class="blk stack">
+          <h2 class="passo"><i>2</i>Mande pra sua IA</h2>
+          <p class="hint">Copie o pedido e cole no ChatGPT, Claude ou Gemini, junto com as imagens de referência.</p>
+          <button class="btn primary" id="bGuide" type="button" title="Leva a descrição e o manual das peças">Copiar pedido</button>
+          <div id="guideBox" hidden><textarea class="field mono" id="guideTxt" readonly aria-label="Texto pra outra IA" style="min-height:120px"></textarea></div>
+        </section>
+        <section class="blk stack">
+          <h2 class="passo"><i>3</i>Cole a resposta</h2>
+          <textarea class="field mono" id="rTxt" spellcheck="false" aria-label="Resposta da IA" placeholder='{"nome":"fornalha","partes":[...]}'></textarea>
+          <button class="btn primary" id="rGo" type="button" disabled>Montar modelo</button>
+        </section>
+        <section class="blk stack">
+          <h2>Corrigir o que está na tela</h2>
+          <p class="hint">Escreva no passo 1 o que ficou errado, copie a correção e mande na mesma conversa. A resposta também vai no passo 3.</p>
+          <button class="btn" id="bFix" type="button" title="Pede só o que muda no modelo atual">Copiar correção</button>
         </section>
       </div>
 
@@ -398,9 +422,18 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
 
       <div class="pane" id="p_spec" role="tabpanel" aria-labelledby="t_spec" hidden>
         <section class="blk">
-          <p class="hint">Cola aqui uma spec inteira ou só uma correção. A correção é aplicada em cima do modelo atual.</p>
+          <div><h2>A receita do modelo</h2><p class="hint">A spec é o texto que descreve cada peça: forma, tamanho, posição e material. O 3D é montado a partir dela, então mudar um número aqui muda o modelo.</p></div>
+          <p id="specSum"></p>
+          <details class="ler"><summary>Como ler</summary>
+            <pre>{"nome":"assento","tipo":"caixa",
+ "tamanho":[0.5,0.1,0.4],
+ "pos":[0,0.45,0],
+ "material":"madeira"}</pre>
+            <dl><dt>tipo</dt><dd>a forma da peça</dd><dt>tamanho</dt><dd>largura, altura e profundidade, em metros</dd><dt>pos</dt><dd>lado, altura do chão e frente, em metros</dd><dt>material</dt><dd>cor e acabamento</dd><dt>partes</dt><dd>a lista com todas as peças</dd></dl>
+          </details>
           <textarea class="field mono" id="specTxt" spellcheck="false" aria-label="Spec JSON"></textarea>
-          <div><button class="btn primary" id="bApply" type="button">Aplicar</button></div>
+          <div class="row"><button class="btn primary" id="bApply" type="button">Aplicar mudanças</button><button class="btn" id="bCopySpec" type="button">Copiar spec</button></div>
+          <p class="hint">Também dá pra colar uma spec inteira ou só uma correção.</p>
         </section>
       </div>
 
@@ -472,16 +505,48 @@ function raizDe(d,antes){var r={};RAIZ.forEach(function(k){var v=d[k]!=null?d[k]
 var KIT=GU.KIT, RULES=GU.RULES, PATCH=GU.PATCH, palText=GU.palText, guideText=GU.guideText;
 
 /* ---------- abas ---------- */
-var TABS=['criar','gpt','anim','vistas','spec','arq'];
-function showTab(k){TABS.forEach(function(t){$('p_'+t).hidden=t!==k;$('t_'+t).setAttribute('aria-selected',String(t===k));$('t_'+t).tabIndex=t===k?0:-1})}
-TABS.forEach(function(k,i){
+/* Gerar é uma aba com dois caminhos dentro: copiar e colar (criar) e GPT com chave (gpt) */
+var TABS=['gerar','anim','vistas','spec','arq'],MODOS=['criar','gpt'],modo='criar';
+function showTab(k){
+  if(MODOS.indexOf(k)>=0){modo=k;k='gerar'}
+  var marca=function(t,on){$('t_'+t).setAttribute('aria-selected',String(on));$('t_'+t).tabIndex=on?0:-1};
+  TABS.forEach(function(t){marca(t,t===k);if(t!=='gerar')$('p_'+t).hidden=t!==k});
+  MODOS.forEach(function(t){marca(t,t===modo);$('p_'+t).hidden=k!=='gerar'||t!==modo});
+  $('modo').hidden=k!=='gerar';$('t_gerar').setAttribute('aria-controls','p_'+modo);
+}
+[TABS,MODOS].forEach(function(l){l.forEach(function(k,i){
   $('t_'+k).addEventListener('click',function(){showTab(k)});
   $('t_'+k).addEventListener('keydown',function(e){
     var d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;
-    var n=TABS[(i+d+TABS.length)%TABS.length];showTab(n);$('t_'+n).focus();
+    var n=l[(i+d+l.length)%l.length];showTab(n);$('t_'+n).focus();
   });
-});
+})});
 showTab('criar');
+
+/* ---------- largura dos painéis: arrastar, setas do teclado, dois cliques voltam ao padrão ---------- */
+(function(){
+  var app=document.querySelector('.app'),K='bigorna.paineis',MIN={esq:200,dir:280},MEIO=380,quer={};
+  try{quer=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
+  var lado={esq:document.querySelector('.left'),dir:document.querySelector('.right')},alca={esq:$('puxaE'),dir:$('puxaD')};
+  function larg(k){return lado[k].getBoundingClientRect().width}
+  /* a largura pedida fica guardada; na tela entra o que couber sem espremer o 3D */
+  function poe(k,v){
+    var max=Math.max(MIN[k],app.clientWidth-larg(k==='esq'?'dir':'esq')-MEIO);
+    app.style.setProperty('--'+k,Math.round(Math.min(max,Math.max(MIN[k],v)))+'px');
+  }
+  function mostra(){['esq','dir'].forEach(function(k){if(quer[k]>0)poe(k,quer[k])});conta()}
+  function conta(){['esq','dir'].forEach(function(k){alca[k].setAttribute('aria-valuenow',Math.round(larg(k)));alca[k].setAttribute('aria-valuemin',MIN[k])})}
+  function guarda(){try{localStorage.setItem(K,JSON.stringify(quer))}catch(e){}conta()}
+  ['esq','dir'].forEach(function(k){
+    var h=alca[k],s=k==='esq'?1:-1,x0=0,l0=0;
+    h.addEventListener('pointerdown',function(e){if(e.button)return;e.preventDefault();h.focus({preventScroll:true});h.setPointerCapture(e.pointerId);x0=e.clientX;l0=larg(k);h.classList.add('on');document.body.classList.add('puxando')});
+    h.addEventListener('pointermove',function(e){if(!h.classList.contains('on')||e.clientX===x0&&!quer[k])return;poe(k,l0+(e.clientX-x0)*s);quer[k]=larg(k)});
+    h.addEventListener('lostpointercapture',function(){h.classList.remove('on');document.body.classList.remove('puxando');guarda()});
+    h.addEventListener('dblclick',function(){delete quer[k];app.style.removeProperty('--'+k);guarda()});
+    h.addEventListener('keydown',function(e){var d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;e.preventDefault();poe(k,larg(k)+d*s*16);quer[k]=larg(k);guarda()});
+  });
+  window.addEventListener('resize',mostra);mostra();
+})();
 
 /* ---------- estado ---------- */
 var S={spec:null,kind:null,curName:'',curObj:null,refs:{frente:null,lado:null,topo:null,'3/4':null},lib:[],busy:false,ctl:null,sample:null,dl:null,limits:null,wire:false,hist:[],sel:null,more:[],anim:null,play:false,rec:null,clips:[],snap:.025,mode:'orbit'};
@@ -597,13 +662,30 @@ function keepLast(spec){
   catch(e){if(!lastFail)log('Não estou conseguindo guardar o projeto aberto neste navegador. Baixa a spec pra não perder.','warn');lastFail=true}
 }
 function readLast(){try{var d=JSON.parse(localStorage.getItem(LKEY));return d&&Array.isArray(d.partes)&&d.partes.length?d:null}catch(e){return null}}
+/* Na tela, uma peça por linha até dentro dos grupos. Os arquivos continuam no formato curto do motor. */
+function specAberta(spec){
+  var lista=function(l,r){return '[\n'+l.map(function(p){
+    if(!Array.isArray(p.partes)||!p.partes.length)return r+JSON.stringify(p);
+    var c=Object.assign({},p);delete c.partes;return r+JSON.stringify(c).slice(0,-1)+',"partes":'+lista(p.partes,r+'  ')+'}';
+  }).join(',\n')+'\n'+r.slice(2)+']'};
+  if(!spec.partes.length)return fmtSpec(spec);
+  var linhas=Object.keys(spec).filter(function(k){return k!=='partes'&&spec[k]!==undefined}).map(function(k){
+    var v=spec[k],fundo=(k==='materiais'||k==='animacoes')&&v&&Object.keys(v).length;
+    return JSON.stringify(k)+':'+(fundo?'{\n'+Object.keys(v).map(function(q){return '  '+JSON.stringify(q)+':'+JSON.stringify(v[q])}).join(',\n')+'\n}':JSON.stringify(v))});
+  return '{'+linhas.concat('"partes":'+lista(spec.partes,'  ')).join(',\n')+'}';
+}
+function specResumo(spec){
+  var n=0,q=function(v,um,mais){return v+' '+(v===1?um:mais)};(function anda(l){l.forEach(function(p){if(p.tipo==='grupo')anda(p.partes||[]);else n++})})(spec.partes);
+  var m=Object.keys(spec.materiais||{}).length,a=Object.keys(spec.animacoes||{}).length;
+  $('specSum').textContent=(spec.nome||'modelo')+': '+[q(n,'peça','peças')].concat(m?q(m,'material próprio','materiais próprios'):[],a?q(a,'animação','animações'):[]).join(', ');
+}
 function applySpec(spec,o){
   var tocando=S.play,tempo=animTime();ensureNames(spec.partes);centrarExtrusoes(spec);
   registerSpecMaterials(spec).forEach(function(w){log(w,'warn')});
   o=o||{};
   if(!o.noHist&&S.spec){S.hist.push(JSON.stringify(S.spec));if(S.hist.length>60)S.hist.shift()}
   var r=buildSpec(spec);
-  S.spec=spec;if(o.novo||o.fit)freshTree(spec);$('specTxt').value=fmtSpec(spec);
+  S.spec=spec;if(o.novo||o.fit)freshTree(spec);$('specTxt').value=specAberta(spec);specResumo(spec);
   setModel(r.root,{kind:'spec',clips:buildClips(spec,r.root,r.warns),label:slug(spec.nome||'maquina')+'.glb',fit:o.fit,example:o.example});
   r.warns.forEach(function(w){log(w,'warn')});
   refreshSel();
@@ -720,14 +802,14 @@ function ui(){
   $('bRef').disabled=!can||S.kind!=='spec'||!hasRef;
   $('bPub').disabled=$('bSave').disabled=S.busy||S.kind!=='spec'||!S.spec||!S.spec.partes.length;
   gptUi();
-  $('bStop').hidden=!S.busy;$('aiIn').hidden=!S.sample;$('bFix').disabled=S.kind!=='spec';
+  $('bStop').hidden=!S.busy;$('aiIn').hidden=$('refBox').hidden=!S.sample;$('rGo').disabled=S.busy||!$('rTxt').value.trim();$('bFix').disabled=S.kind!=='spec';
   $('bApply').disabled=S.busy;
   $('bUndo').disabled=!S.hist.length||S.busy;
   $('bDel').disabled=S.sel==null||S.kind!=='spec'||S.busy;
   $('bDlGlb').disabled=!canSave()||!S.curObj;
   $('bDlSpec').disabled=!canSave()||S.kind!=='spec';
 }
-$('bNotes').addEventListener('input',ui);
+$('bNotes').addEventListener('input',ui);$('rTxt').addEventListener('input',ui);
 
 /* ---------- Claude ---------- */
 var ERR={not_granted:'Você não liberou o Claude pra essa página.',rate_limited:'Bateu o limite de uso. Tenta de novo daqui a pouco.',image_rejected:'Uma imagem foi recusada (tipo ou tamanho). Troca a referência.',invalid_json:'A resposta veio fora do formato. Clica de novo.',upstream_error:'Falha de conexão com o Claude. Clica de novo.',prompt_too_large:'Pedido grande demais.',cancelled:'Parado.',refused:'O Claude recusou esse pedido. Muda o briefing.',empty_completion:'Veio resposta vazia. Clica de novo.',session_expired:'Entra de novo na sua conta.',sampling_disabled:'Claude indisponível nessa conta.',images_unavailable:'Envio de imagem indisponível aqui.'};
@@ -813,6 +895,10 @@ async function run(kind){
 $('bGen').addEventListener('click',function(){run('gen')});
 $('bRef').addEventListener('click',function(){run('refine')});
 $('bStop').addEventListener('click',function(){if(S.ctl)S.ctl.abort()});
+$('rGo').addEventListener('click',function(){
+  try{log(applyText($('rTxt').value,true),'ok');$('rTxt').value='';ui()}catch(e){log('Não montei: '+e.message+'. Confere se copiou a resposta inteira.','bad')}
+});
+$('bCopySpec').addEventListener('click',function(){var t=$('specTxt');navigator.clipboard.writeText(t.value).then(function(){log('Spec copiada.','ok')},function(){t.focus();t.select();log('Não consegui copiar sozinho. O texto está selecionado: usa ⌘C ou Ctrl+C.','warn')})});
 $('bApply').addEventListener('click',function(){
   try{log(applyText($('specTxt').value,false),'ok')}catch(e){log('Não apliquei: '+e.message,'bad')}
 });
@@ -1940,8 +2026,8 @@ function copyOut(t,msg){
   };
   try{navigator.clipboard.writeText(t).then(done,fail)}catch(e){fail()}
 }
-$('bGuide').addEventListener('click',function(){copyOut(guideText(),'Guia copiado. Manda pra outra IA com as imagens e cola a resposta na aba Spec.')});
-$('bFix').addEventListener('click',function(){copyOut(fixText(),'Correção copiada. Manda na mesma conversa, com a folha da aba Vistas, e cola a resposta na aba Spec.')});
+$('bGuide').addEventListener('click',function(){var b=briefText();copyOut(guideText()+(b?'\n\n'+b:''),'Pedido copiado. Manda pra tua IA com as imagens e cola a resposta no passo 3.')});
+$('bFix').addEventListener('click',function(){copyOut(fixText(),'Correção copiada. Manda na mesma conversa, com a folha da aba Vistas, e cola a resposta no passo 3.')});
 
 /* ---------- aba GPT: API da OpenAI direto do navegador, com a chave da pessoa ---------- */
 var GKEY='bigorna.gpt.chave',GMOD='bigorna.gpt.modelo',GAPI='https://api.openai.com/v1/',G={imgs:[],models:[],mine:false,de:null,ref:{ask:'',imgs:[],falas:[]}};

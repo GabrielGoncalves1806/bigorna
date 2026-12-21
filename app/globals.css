@@ -17,7 +17,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 
 .topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 36px; height: 64px; padding: 0 28px; background: rgb(14 15 17 / .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--painel); }
 .marca { display: flex; }
-.logo { display: block; height: 22px; width: auto; }
+.logo { display: block; height: 21px; width: auto; }
 .logo-simbolo { fill: var(--laranja); }
 .logo-letras { fill: none; stroke: var(--tinta); stroke-width: 3.200; stroke-linejoin: miter; }
 .topo nav { display: flex; gap: 26px; flex: 1; font-weight: 500; font-size: 14px; color: var(--apagado); }

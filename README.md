@@ -119,14 +119,15 @@ Forma livre, quando as peças prontas não bastam:
 
 Low poly, na peça, no grupo ou na raiz da spec: **`"facetado": true`** deixa cada triângulo chapado, e **`"variar_cor": true`** dá um tom diferente pra cada face (no GLB; o FBX não leva).
 
-Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no botão **Copiar guia** ou na ferramenta `guia`.
+Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no botão **Copiar pedido** ou na ferramenta `guia`.
 
 ## Na interface
 
-- **Outra IA:** copia o guia, manda com as imagens e cola a resposta na aba Spec. **Copiar correção** pede só o que muda.
-- **Aba GPT:** gera e corrige pela API da OpenAI com a tua chave, que só é enviada pra `api.openai.com`. Fica guardada no navegador, sem criptografia, se marcar "Lembrar".
+- **Gerar, copiar e colar:** descreve o modelo, copia o pedido, manda pra tua IA com as imagens e cola a resposta ali mesmo. **Copiar correção** pede só o que muda.
+- **Gerar, direto com o GPT:** gera e corrige pela API da OpenAI com a tua chave, que só é enviada pra `api.openai.com`. Fica guardada no navegador, sem criptografia, se marcar "Lembrar".
 - **Seleção:** `⌘` ou `Ctrl`+clique soma peças, no 3D ou na lista. `⌘G` agrupa. O botão direito move de grupo, troca o pivô, trava e anima.
 - **Travar (`L`):** a peça não move, não apaga, e a correção da IA não mexe nela.
+- **Painéis:** arrasta a borda pra mudar a largura; dois cliques voltam ao padrão.
 - **Animar:** girar, balançar, deslizar e pulsar.
 - **Rascunhos e itens salvos:** ficam no navegador e, se escolher uma pasta na aba Arquivos (Chrome ou Edge), também viram arquivos `.json` em `rascunhos/` e `itens/`. Apagar move pra `lixeira/`. O modelo aberto fica em `projeto_aberto.spec.json`. O Chrome pede permissão de novo quando é reaberto.
 

@@ -98,6 +98,17 @@ try {
   await page.click('#bNew'); is(eq(await volta(), ult), 'clicar em Novo e recarregar não perde o projeto');
   await page.evaluate(() => localStorage.setItem('bigorna.ultimo', '{quebrado')); is((await volta()).nome === 'exemplo_bateria', 'conteúdo estragado cai no exemplo em vez de travar');
 
+  console.log('painel da direita');
+  { const larg = s => page.$eval(s, e => Math.round(e.getBoundingClientRect().width)), arrasta = async (s, dx) => { const b = await (await page.$(s)).boundingBox(), x = b.x + b.width / 2; await page.mouse.move(x, 300); await page.mouse.down(); await page.mouse.move(x + dx / 2, 300); await page.mouse.move(x + dx, 300); await page.mouse.up() };
+    await page.setViewport({ width: 1440, height: 900 }); const d0 = await larg('.right'), e0 = await larg('.left');
+    await arrasta('#puxaD', -120); await arrasta('#puxaE', 60); is(await larg('.right') === d0 + 120 && await larg('.left') === e0 + 60, 'arrastar a borda muda a largura dos dois lados', [await larg('.right'), await larg('.left')]);
+    await page.reload({ waitUntil: 'networkidle0' }); is(await larg('.right') === d0 + 120 && await larg('.left') === e0 + 60, 'e a largura fica guardada');
+    await arrasta('#puxaD', -1300); is(await larg('.stagewrap') >= 379, 'não dá pra esmagar o 3D', await larg('.stagewrap')); await arrasta('#puxaD', 1300); is(await larg('.right') === 280, 'nem o painel');
+    for (const s of ['#puxaD', '#puxaE']) await page.$eval(s, e => e.dispatchEvent(new MouseEvent('dblclick'))); is(await larg('.right') === d0 && await larg('.left') === e0, 'dois cliques voltam ao padrão');
+    await page.$eval('#bName', e => { e.value = 'Fornalha azul' }); await page.$eval('#bGuide', b => b.click()); is((await page.evaluate(() => window.__copy)).includes('Nome: Fornalha azul'), 'o pedido copiado leva a descrição'); await page.$eval('#bName', e => { e.value = '' });
+    await page.click('#t_gerar'); await page.$eval('#rTxt', e => { e.value = 'Aqui está:\n{"nome":"colado","partes":[{"nome":"a","tipo":"caixa"},{"nome":"g","tipo":"grupo","partes":[{"nome":"b","tipo":"esfera"}]}]}'; e.dispatchEvent(new Event('input')) }); await page.click('#rGo');
+    is(await page.$eval('#specSum', e => e.textContent) === 'colado: 2 peças' && await page.$eval('#rTxt', e => e.value) === '', 'colar a resposta no passo 3 monta o modelo, e a aba Spec resume', await page.$eval('#specSum', e => e.textContent)); }
+
   console.log('interface');
   await page.$eval('#bGuide', b => b.click()); const guia = await page.evaluate(() => window.__copy);
   await page.$eval('#bFix', b => b.click()); const fix = await page.evaluate(() => window.__copy);
@@ -107,10 +118,12 @@ try {
   is(l.some(x => /"ruim"\) ignorada.*raio/.test(x)) && l.some(x => /"vazia"\) ignorada.*bolas/.test(x)) && l.some(x => /"tubo_torto"\) ignorada/.test(x)), 'massa inválida vira aviso em português');
   is(tris > 800 && !l.some(x => /"(ok|boa)"\) ignorada/.test(x)), 'massa inválida não derruba o resto (' + tris + ' triângulos)');
   is(guia.includes('"massa"') && guia.includes('facetado'), 'guia documenta massa e organico facetado');
-  for (const t of ['gpt', 'anim', 'vistas', 'spec', 'arq', 'criar']) {
+  for (const t of ['gpt', 'anim', 'vistas', 'spec', 'arq']) {
     await page.click('#t_' + t);
     is(eq(await page.$$eval('.pane', p => p.filter(x => !x.hidden).map(x => x.id)), ['p_' + t]), 'aba ' + t);
   }
+  const aberto = () => page.$$eval('.pane', p => p.filter(x => !x.hidden).map(x => x.id).join());
+  await page.click('#t_gerar'); const lembrou = await aberto(); await page.click('#t_criar'); is(lembrou === 'p_gpt' && await aberto() === 'p_criar', 'a aba Gerar lembra o caminho e troca pra copiar e colar', [lembrou, await aberto()]);
   for (const w of [1440, 1100, 920, 420]) {
     await page.setViewport({ width: w, height: 900 });
     is(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sem rolagem lateral em ' + w + ' px');
