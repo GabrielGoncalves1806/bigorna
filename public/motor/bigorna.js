@@ -900,6 +900,23 @@ function makeExtrusion(p,mk,lados){
   var u=vec3(pl.u,[b.u.x,b.u.y,b.u.z]);
   return new THREE.Mesh(extrudeGeo(vec3(pl.origem,[0,0,0]),n,u,p.forma,num(p.altura,.05),lados),getMat(mk));
 }
+/* Peça desenhada antiga guardava o lugar em plano.origem e ficava com pos zero: as setas e o giro saíam na origem do pai.
+   Aqui o centro do volume vai pro pos, sem mover nada na tela. Quem tem animação fica como está (o movimento usa o pivô antigo), e travada também. */
+function centrarExtrusoes(spec){
+  var fixas=[],n=0,r5=function(v){return Math.round(v*1e5)/1e5},an=spec.animacoes||{};
+  Object.keys(an).forEach(function(k){(Array.isArray(an[k])?an[k]:[]).forEach(function(m){try{fixas.push(findPart(spec,m.alvo).n)}catch(e){}})});
+  (function anda(l){(Array.isArray(l)?l:[]).forEach(function(p){
+    if(!p||typeof p!=='object'||p.travado)return;
+    if(p.tipo==='grupo'){anda(p.partes);return}
+    if(p.tipo!=='extrusao'||fixas.indexOf(p)>=0)return;
+    var pl=p.plano||{},nm=vec3(pl.normal,[0,1,0]).normalize(),h=num(p.altura,.05),meio=nm.multiplyScalar((h<0?-1:1)*Math.max(.002,Math.abs(h))/2),c=vec3(pl.origem,[0,0,0]).add(meio);
+    if(c.length()<2e-4)return;
+    var es=p.escala,e=Array.isArray(es)?es.map(function(v){return num(v,1)||1}):[num(es,1)||1,num(es,1)||1,num(es,1)||1],rt=arr3(p.rot,0),pos=arr3(p.pos,0);
+    c.set(c.x*e[0],c.y*(e[1]||1),c.z*(e[2]||1)).applyEuler(new THREE.Euler(rad(rt[0]),rad(rt[1]),rad(rt[2])));
+    p.pos=[r5(pos[0]+c.x),r5(pos[1]+c.y),r5(pos[2]+c.z)];p.plano=Object.assign({},pl,{origem:[r5(-meio.x),r5(-meio.y),r5(-meio.z)]});n++;
+  })})(spec.partes);
+  return n;
+}
 /* Hierarquia: tipo "grupo" tem "partes" (filhos) e transformação própria (pos/rot/escala); filhos usam coordenadas locais do grupo.
    Todo nó leva userData.idx = índice da peça de nível raiz, então clicar em qualquer filho seleciona o grupo inteiro. */
 var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva cinta decalque tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha grade tela led vidro extrusao'.split(' ');
@@ -1379,7 +1396,7 @@ function toGlb(root,clips){
   return out;
 }
 
-return {FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
+return {FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,centrarExtrusoes:centrarExtrusoes,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
 }
 return {criar:criar};
 });

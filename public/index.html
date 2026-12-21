@@ -444,7 +444,7 @@ if(typeof Bigorna==='undefined'||typeof THREE==='undefined'||!THREE.OrbitControl
 /* motor: o mesmo que o servidor MCP usa */
 var M=Bigorna.criar(THREE,{log:function(m,c){log(m,c)}}),GU=BigornaGuia.criar(M),toGlb=M.toGlb;
 var FAZ=M.FAZ, MATDEF=M.MATDEF, MAXNOS=M.MAXNOS, MAXPROF=M.MAXPROF, PAL=M.PAL, PALNAMES=M.PALNAMES, addrOf=M.addrOf, applyPalette=M.applyPalette,
-  applyPatch=M.applyPatch, arr3=M.arr3, basisFor=M.basisFor, buildClips=M.buildClips, buildSpec=M.buildSpec, countTris=M.countTris, crc32=M.crc32, ensureNames=M.ensureNames,
+  applyPatch=M.applyPatch, arr3=M.arr3, basisFor=M.basisFor, buildClips=M.buildClips, buildSpec=M.buildSpec, centrarExtrusoes=M.centrarExtrusoes, countTris=M.countTris, crc32=M.crc32, ensureNames=M.ensureNames,
   extrudeGeo=M.extrudeGeo, f2=M.f2, findPart=M.findPart, fmtSpec=M.fmtSpec, hasLocked=M.hasLocked, isPatch=M.isPatch, lin=M.lin, nodeRef=M.nodeRef,
   nodesOn=M.nodesOn, num=M.num, parseHex=M.parseHex, pathKey=M.pathKey, pathLocked=M.pathLocked, pathOf=M.pathOf, rad=M.rad, registerSpecMaterials=M.registerSpecMaterials,
   slug=M.slug, toFbx=M.toFbx, trackAnim=M.trackAnim;
@@ -575,7 +575,7 @@ function keepLast(spec){
 }
 function readLast(){try{var d=JSON.parse(localStorage.getItem(LKEY));return d&&Array.isArray(d.partes)&&d.partes.length?d:null}catch(e){return null}}
 function applySpec(spec,o){
-  var tocando=S.play,tempo=animTime();ensureNames(spec.partes);
+  var tocando=S.play,tempo=animTime();ensureNames(spec.partes);centrarExtrusoes(spec);
   registerSpecMaterials(spec).forEach(function(w){log(w,'warn')});
   o=o||{};
   if(!o.noHist&&S.spec){S.hist.push(JSON.stringify(S.spec));if(S.hist.length>60)S.hist.shift()}
@@ -1291,8 +1291,10 @@ function onUp(){
 function confirmPull(){
   var h=D.h;
   if(!(h>=.002)){cancelDraw();return}
-  var pl=D.pl,sk=D.sk,c=sketchCenter();
-  var part={nome:'extrusao_'+(S.spec.partes.length+1),tipo:'extrusao',plano:{origem:r3(c),normal:r3(pl.n),u:r3(pl.u)},
+  /* o modelo pode ter subido pro chão: o ponto clicado volta pra medida da spec. O pos (pivô) fica no centro do volume, e a origem do plano na base dele */
+  var pl=D.pl,sk=D.sk,c=sketchCenter(),meio=pl.n.clone().multiplyScalar(h/2);
+  if(S.curObj){S.curObj.updateMatrixWorld(true);S.curObj.worldToLocal(c)}
+  var part={nome:'extrusao_'+(S.spec.partes.length+1),tipo:'extrusao',pos:r3(c.add(meio)),plano:{origem:r3(meio.negate()),normal:r3(pl.n),u:r3(pl.u)},
     forma:sk.tipo==='retangulo'?{tipo:'retangulo',w:r4(sk.w),h:r4(sk.h)}:{tipo:'circulo',r:r4(sk.r)},altura:r4(h),material:$('dMat').value,lados:24};
   var spec=JSON.parse(JSON.stringify(S.spec));spec.partes.push(part);
   cancelDraw();
