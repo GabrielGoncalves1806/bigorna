@@ -30,10 +30,12 @@ function criar(THREE){
     var buf=new Float32Array(w*w*3),Z=new Float32Array(w*w).fill(Infinity);for(var i=0;i<buf.length;i+=3){buf[i]=.29;buf[i+1]=.32;buf[i+2]=.37}
     var e=mvp.elements;
     function passa(m){
-      var n=m.P.length/3,X=new Float32Array(n),Y=new Float32Array(n),D=new Float32Array(n),i,P=m.P,C=m.C;
-      for(i=0;i<n;i++){var x=P[i*3],y=P[i*3+1],z=P[i*3+2],q=e[3]*x+e[7]*y+e[11]*z+e[15];X[i]=((e[0]*x+e[4]*y+e[8]*z+e[12])/q+1)*w/2;Y[i]=(1-(e[1]*x+e[5]*y+e[9]*z+e[13])/q)*w/2;D[i]=(e[2]*x+e[6]*y+e[10]*z+e[14])/q}
+      var n=m.P.length/3,X=new Float32Array(n),Y=new Float32Array(n),D=new Float32Array(n),Q=new Float32Array(n),i,P=m.P,C=m.C;
+      for(i=0;i<n;i++){var x=P[i*3],y=P[i*3+1],z=P[i*3+2],q=e[3]*x+e[7]*y+e[11]*z+e[15];Q[i]=q;X[i]=((e[0]*x+e[4]*y+e[8]*z+e[12])/q+1)*w/2;Y[i]=(1-(e[1]*x+e[5]*y+e[9]*z+e[13])/q)*w/2;D[i]=(e[2]*x+e[6]*y+e[10]*z+e[14])/q}
       for(var t=0;t+2<m.n;t+=3){
-        var a=m.I?m.I[t]:t,b=m.I?m.I[t+1]:t+1,c=m.I?m.I[t+2]:t+2,ar=(X[b]-X[a])*(Y[c]-Y[a])-(X[c]-X[a])*(Y[b]-Y[a]);
+        var a=m.I?m.I[t]:t,b=m.I?m.I[t+1]:t+1,c=m.I?m.I[t+2]:t+2;
+        if(Q[a]<=0||Q[b]<=0||Q[c]<=0)continue;/* vértice atrás da câmera (perspectiva com foco): a projeção inverte e vira triângulo gigante */
+        var ar=(X[b]-X[a])*(Y[c]-Y[a])-(X[c]-X[a])*(Y[b]-Y[a]);
         if(!ar||ar>0&&!m.dois)continue;/* y da tela é pra baixo: de frente dá negativo */
         var x0=Math.max(0,Math.ceil(Math.min(X[a],X[b],X[c])-.5)),x1=Math.min(w-1,Math.floor(Math.max(X[a],X[b],X[c])-.5)),y0=Math.max(0,Math.ceil(Math.min(Y[a],Y[b],Y[c])-.5)),y1=Math.min(w-1,Math.floor(Math.max(Y[a],Y[b],Y[c])-.5));
         for(var py=y0;py<=y1;py++)for(var px=x0;px<=x1;px++){
