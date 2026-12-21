@@ -1,7 +1,8 @@
 // Servidor MCP de verdade (next start), chamado como um cliente chama. Precisa do build: npm run test:mcp
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +57,10 @@ try {
       const cr = await usa('criar_modelo', { spec: dec(u + '/logo.png') }), gl = Buffer.from(cr.content[1].resource.blob, 'base64'), js = JSON.parse(gl.subarray(20, 20 + gl.readUInt32LE(12)).toString()); is(js.images?.length === 1 && js.materials.some(m => m.alphaMode === 'MASK'), 'o GLB leva a imagem baixada', js.materials);
     } finally { img.close() }
   }
+  { const p = tipo => ({ spec: { materiais: { m: { textura: { tipo, normal: '/texturas/la_normal.jpg', aspereza: '/texturas/la_arm.jpg', escala: .3 } } }, partes: [{ nome: 'a', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [0, .2, 0], material: 'm' }] } });
+    const ok = JSON.parse(txt(await usa('validar_spec', p('/texturas/la_cor.jpg')))); is(ok.ok && !ok.problemas.length, 'textura fotográfica da casa carrega no servidor', ok.problemas);
+    const g = await fetch(base + '/api/glb', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(p('/texturas/la_cor.jpg').spec) }), n = (await g.arrayBuffer()).byteLength; is(g.ok && n > 3e6 && n < 4.5e6, 'e vai inteira no GLB', n);
+    for (const ruim of ['/texturas/../../.env.local', '/texturas/nada.jpg', '/etc/passwd']) { const e = await usa('validar_spec', p(ruim)); is(e.isError && /Não existe a textura/.test(txt(e)), 'não lê arquivo de fora: ' + ruim, txt(e)) } }
   const f = await fetch(base + '/api/glb', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(sofa) }); is(f.ok && Buffer.from(await f.arrayBuffer()).equals(b), '/api/glb entrega o mesmo arquivo, em binário');
 
   console.log('galeria');
@@ -81,13 +86,26 @@ try {
     await g.$eval('#pTok', (e, t) => { e.value = t }, TOKEN); await g.click('#pGo'); await g.waitForFunction(() => document.querySelector('#pGo').textContent === 'Substituir'); is(true, 'título repetido pede pra confirmar');
     await g.click('#pGo'); await g.waitForFunction(() => !document.querySelector('#pDlg').open); is((await (await api('', {}, null)).json())[0].versao !== tr.versao, 'e o botão Publicar do editor troca o modelo');
     await g.click('#bUndo'); is(JSON.parse(await ultimo()).nome === 'meu_projeto' && !g.url().includes('modelo='), 'desfazer volta pro projeto que estava aberto');
+    const zd = mkdtempSync(join(tmpdir(), 'bigorna-zip-')), cx = n => ({ nome: n, partes: [{ nome: 'a', tipo: 'caixa', pos: [0, .5, 0] }] });
+    writeFileSync(join(zd, '01-barco-azul.spec.json'), JSON.stringify(cx('barco'))); writeFileSync(join(zd, '02-x.spec.json'), JSON.stringify({ ...cx('x'), titulo: 'Baú de prata', categoria: 'moveis' })); writeFileSync(join(zd, 'outro.json'), '{"a":1}'); execFileSync('zip', ['-q', '-r', 'm.zip', '.'], { cwd: zd });
+    await g.goto(base + '/subir', { waitUntil: 'networkidle0' }); await (await g.$('#arquivos')).uploadFile(join(zd, 'm.zip')); await g.waitForSelector('.fila li');
+    const fila = await g.$$eval('.fila li', l => l.map(x => [x.querySelector('input').value, x.querySelector('select').value].join('/'))), er = await g.$eval('.erros', e => e.textContent); is(fila.join() === 'Barco azul/Veículos,Baú de prata/Móveis' && /outro\.json/.test(er), '/subir lê o zip, tira título e categoria e avisa do que não serve', [fila, er]);
+    await g.$eval('#token', e => e.select()); await g.type('#token', 'errado'); await g.click('#publicar'); await g.waitForSelector('li[data-estado=erro]'); is((await (await api('', {}, null)).json()).length === 1, 'com token errado nada sobe');
+    await g.$eval('#token', e => e.select()); await g.type('#token', TOKEN); await g.click('#publicar'); await g.waitForSelector('.pronto'); const ids = (await (await api('', {}, null)).json()).map(m => m.id); is(ids.slice(0, 2).join() === 'barco_azul,bau_de_prata', 'publica todos, na ordem da lista', ids);
+    await (await g.$('#arquivos')).uploadFile(join(zd, 'm.zip')); await g.waitForSelector('li[data-estado=pronto]'); await g.click('#publicar'); await g.waitForFunction(() => document.querySelectorAll('li[data-estado=existe]').length === 2); is(true, 'repetido pede pra substituir em vez de apagar');
+    for (const i of ['barco_azul', 'bau_de_prata']) await api('/' + i, { method: 'DELETE' });
+    const zip = readFileSync(join(zd, 'm.zip')), manda = (q = '', tok = TOKEN) => api('/zip' + q, { method: 'POST', body: zip }, tok); is((await manda('', null)).status === 401, 'mandar o zip direto pede token');
+    const z1 = await manda(), zj = await z1.json(); is(z1.status === 201 && zj.publicados.map(p => p.titulo + '/' + p.categoria).join() === 'Baú de prata/Móveis,Barco azul/Veículos' && zj.recusados.length === 1, 'uma IA sobe o zip inteiro numa chamada', zj);
+    const z2 = await manda(), z2j = await z2.json(); is(z2.status === 422 && z2j.recusados.filter(r => /Já existe/.test(r.motivo)).length === 2 && (await manda('?substituir=1')).status === 201, 'repetido volta como recusado, e ?substituir=1 troca', z2j);
+    is((await api('/zip', { method: 'POST', body: 'lixo' })).status === 400, 'zip quebrado dá 400');
+    for (const i of ['barco_azul', 'bau_de_prata']) await api('/' + i, { method: 'DELETE' }); rmSync(zd, { recursive: true, force: true });
   } finally { await nav.close() }
   is((await api('/sofa_de_teste', { method: 'DELETE' })).ok && /Nada publicado ainda/.test(await home()), 'apagar tira da home');
 
   console.log('interface');
   const h = await (await fetch(base + '/editor')).text(); is(h.includes('<title>Bigorna</title>') && (await Promise.all(['bigorna', 'guia'].map(n => fetch(`${base}/motor/${n}.js`)))).every(q => q.ok), '/editor abre a ferramenta, sem pedir token');
   is(JSON.stringify(JSON.parse(readFileSync(resolve(raiz, '.next/server/app/api/mcp/route.js.nft.json'), 'utf8')).files).includes('exemplos/sofa.spec.json'), 'os exemplos vão junto no deploy');
-  for (const r of ['mcp', 'glb', 'modelos']) is(/manifold\.wasm/.test(readFileSync(resolve(raiz, `.next/server/app/api/${r}/route.js.nft.json`), 'utf8')), `o .wasm dos cortes vai junto em /api/${r}`);
+  for (const r of ['mcp', 'glb', 'modelos', 'modelos/zip']) is(/manifold\.wasm/.test(readFileSync(resolve(raiz, `.next/server/app/api/${r}/route.js.nft.json`), 'utf8')), `o .wasm dos cortes vai junto em /api/${r}`);
 } finally { srv.kill() }
 const p2 = porta + 1 > 65535 ? porta - 1 : porta + 1, s2 = await sobe({ BIGORNA_MCP_TOKEN: '' }, p2); s2.removeAllListeners('exit');
 try { const r = await fetch(`http://127.0.0.1:${p2}/api/mcp`, { method: 'POST', headers: { Authorization: 'Bearer ' } }); is(r.status === 401, 'sem a variável configurada, ninguém entra', r.status) } finally { s2.kill() }

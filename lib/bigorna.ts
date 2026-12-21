@@ -1,4 +1,6 @@
 import { deflateSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as TRES from 'three';
@@ -40,8 +42,13 @@ export function motor() {
   return Motor.criar(THREE, { manifold: solidos });
 }
 
+/** Fotos já decodificadas de cada spec, deixadas por baixarImagens pra montar usar. */
+type Foto = { w: number; h: number; rgba: Uint8Array; bytes: Uint8Array; mime: string };
+const FOTOS = new WeakMap<Spec, Record<string, Foto>>();
+
 export function montar(spec: Spec) {
   const M = motor();
+  Object.assign(M.IMAGENS, FOTOS.get(spec));
   const avisos: string[] = M.registerSpecMaterials(spec);
   M.ensureNames(spec.partes);
   const r = M.buildSpec(spec);
@@ -84,7 +91,41 @@ function caixaDe(M: any, spec: Spec, root: any, foco: string) {
 
 /** Decalque com "imagem" por link: o servidor baixa o PNG e põe no lugar como data URL (o motor só lê bytes que já estão na spec). */
 const LIMITE_IMAGEM = 4_000_000;
+const LIMITE_FOTO = 12_000_000;
+const daCasa = new Map<string, Promise<Foto>>();
+
+/** Mapa de material fotográfico. O arquivo original vai pro GLB; pra desenhar as vistas basta 1024. */
+async function lerFoto(url: string): Promise<Foto> {
+  let bytes: Uint8Array;
+  if (url.startsWith('/')) {
+    if (!/^\/texturas\/[\w-]+\.(jpg|png|webp)$/.test(url)) throw new ErroDeSpec(`Não existe a textura ${url}. Use uma de /texturas/ ou um link https.`);
+    bytes = await readFile(join(process.cwd(), 'public', 'texturas', url.slice(10))).catch(() => { throw new ErroDeSpec(`Não existe a textura ${url}.`); });
+  } else {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch(() => { throw new ErroDeSpec(`Não consegui baixar a textura ${url}.`); });
+    if (!r.ok) throw new ErroDeSpec(`A textura ${url} respondeu ${r.status}.`);
+    if (Number(r.headers.get('content-length')) > LIMITE_FOTO) throw new ErroDeSpec(`A textura ${url} passa de 12 MB.`);
+    bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length > LIMITE_FOTO) throw new ErroDeSpec(`A textura ${url} passa de 12 MB.`);
+  }
+  try {
+    const { format } = await sharp(bytes).metadata();
+    if (format !== 'jpeg' && format !== 'png') bytes = await sharp(bytes).jpeg({ quality: 92 }).toBuffer(); // o glTF puro só leva JPG e PNG
+    const { data, info } = await sharp(bytes).resize(1024, 1024, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    return { w: info.width, h: info.height, rgba: new Uint8Array(data), bytes: new Uint8Array(bytes), mime: format === 'png' ? 'image/png' : 'image/jpeg' };
+  } catch {
+    throw new ErroDeSpec(`A textura ${url} não é uma imagem que dê pra ler.`);
+  }
+}
+
 export async function baixarImagens(spec: Spec): Promise<Spec> {
+  const M = motor(), urls: string[] = M.fotosDe(spec);
+  if (urls.length > 24) throw new ErroDeSpec('São mais de 24 imagens de textura. Repita os materiais.');
+  if (urls.length) FOTOS.set(spec, Object.fromEntries(await Promise.all(urls.map(async (u) => {
+    if (!u.startsWith('/')) return [u, await lerFoto(u)];
+    if (!daCasa.has(u)) { const p = lerFoto(u); daCasa.set(u, p); p.catch(() => daCasa.delete(u)); }
+    return [u, await daCasa.get(u)];
+  }))));
+  const foto = new Set(urls);
   const pegos = new Map<string, Promise<string>>();
   const baixa = async (url: string, peca: string) => {
     let r: Response;
@@ -119,6 +160,7 @@ export async function baixarImagens(spec: Spec): Promise<Spec> {
     const [dono, campo] = typeof m.textura === 'object' ? [m.textura, 'tipo'] : [m, 'textura'];
     if (typeof dono[campo] !== 'string' || !/^https?:\/\//i.test(dono[campo].trim())) return;
     const url = dono[campo].trim();
+    if (foto.has(url)) return;
     if (!pegos.has(url)) pegos.set(url, baixa(url, nome));
     dono[campo] = await pegos.get(url);
   };

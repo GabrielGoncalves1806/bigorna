@@ -9,6 +9,6 @@ const config: NextConfig = {
   outputFileTracingExcludes: { '/*': ['./node_modules/@electric-sql/**/*', './.dados/**/*'] },
   images: { localPatterns: [{ pathname: '/api/modelos/*/capa' }] },
   // Os exemplos são lidos do disco na hora, então precisam ir junto com a função.
-  outputFileTracingIncludes: { '/api/mcp': ['./exemplos/**/*', './node_modules/manifold-3d/*.wasm'], '/api/modelos': ['./node_modules/manifold-3d/*.wasm'], '/api/glb': ['./node_modules/manifold-3d/*.wasm'] },
+  outputFileTracingIncludes: { '/api/mcp': ['./exemplos/**/*', './node_modules/manifold-3d/*.wasm', './public/texturas/*'], '/api/modelos/zip': ['./node_modules/manifold-3d/*.wasm', './public/texturas/*'], '/api/modelos': ['./node_modules/manifold-3d/*.wasm', './public/texturas/*'], '/api/glb': ['./node_modules/manifold-3d/*.wasm', './public/texturas/*'] },
 };
 export default config;

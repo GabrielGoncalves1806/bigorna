@@ -70,14 +70,20 @@ curl -f <url>/api/glb -H "Authorization: Bearer <token>" --data-binary @exemplos
 
 ## Galeria
 
-Ver é público; publicar pede o `BIGORNA_MCP_TOKEN`. Dá pra publicar pelo botão **Publicar** do editor, pela ferramenta `publicar_modelo` ou uma pasta inteira de specs:
+Ver é público; publicar pede o `BIGORNA_MCP_TOKEN`. O jeito mais fácil é a página **`/subir`**: arrasta um .zip com vários `.spec.json`, confere título e categoria e publica tudo. Também dá pelo botão **Publicar** do editor, pela ferramenta `publicar_modelo` ou uma pasta inteira de specs:
 
 ```bash
 npm run publicar -- ~/Documents/Bigorna            # no servidor local
 npm run publicar -- ~/Documents/Bigorna <url>      # no site
 ```
 
-Título, categoria e ordem desse comando vêm de `scripts/galeria.json`. O endereço do modelo sai do título, e publicar por cima de outro só com `substituir` (`--substituir` no comando).
+Uma IA com terminal sobe sozinha (só os `.spec.json` no zip, até 4,5 MB e 40 modelos):
+
+```bash
+curl -X POST <url>/api/modelos/zip -H "Authorization: Bearer <token>" --data-binary @modelos.zip
+```
+
+Título, categoria e ordem do `npm run publicar` vêm de `scripts/galeria.json`. O endereço do modelo sai do título, e publicar por cima de outro só com `substituir` (`--substituir` no comando).
 
 Pra tirar um modelo do ar:
 
@@ -118,6 +124,12 @@ Forma livre, quando as peças prontas não bastam:
 - **`lamina`:** silhueta que afina da `espessura_base` até a `espessura_fio`. `"corte":"x"` afia um lado (machado, faca); sem `corte`, o contorno todo (espada).
 
 Low poly, na peça, no grupo ou na raiz da spec: **`"facetado": true`** deixa cada triângulo chapado, e **`"variar_cor": true`** dá um tom diferente pra cada face (no GLB; o FBX não leva).
+
+Material realista, com textura escaneada (cor, relevo e aspereza). Vale o que está em [`public/texturas/`](public/texturas) ou um link de JPG ou PNG:
+
+```json
+{"materiais":{"nogueira":{"textura":{"tipo":"/texturas/nogueira_cor.jpg","normal":"/texturas/nogueira_normal.jpg","aspereza":"/texturas/nogueira_arm.jpg","escala":0.8,"veio":true}}}}
+```
 
 Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no botão **Copiar pedido** ou na ferramenta `guia`.
 

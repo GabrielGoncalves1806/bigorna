@@ -239,6 +239,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <div><label class="f" for="pTok">Token do servidor</label><input class="field" id="pTok" type="password" autocomplete="off" required></div>
     <label class="chk"><input type="checkbox" id="pKeep"> Lembrar o token neste navegador</label>
     <p class="hint" id="pMsg" role="status">Qualquer pessoa com o endereço do site vai poder ver e abrir o modelo.</p>
+    <p class="hint">Tem vários? <a href="/subir" style="color:var(--accent)">Suba um .zip de uma vez</a>.</p>
     <div class="row"><button class="btn" id="pNo" type="button">Cancelar</button><button class="btn primary" id="pGo" type="submit">Publicar</button></div>
   </form></dialog>
 
@@ -679,6 +680,21 @@ function specResumo(spec){
   var m=Object.keys(spec.materiais||{}).length,a=Object.keys(spec.animacoes||{}).length;
   $('specSum').textContent=(spec.nome||'modelo')+': '+[q(n,'peça','peças')].concat(m?q(m,'material próprio','materiais próprios'):[],a?q(a,'animação','animações'):[]).join(', ');
 }
+/* Texturas fotográficas chegam pela rede: monta sem elas, baixa e remonta quando chegarem */
+var FOTO={};
+function lerFoto(u){
+  return FOTO[u]=FOTO[u]||fetch(u).then(function(r){if(!r.ok)throw new Error('respondeu '+r.status);return r.blob()}).then(async function(b){
+    if(!/^image\/(jpeg|png)$/.test(b.type))throw new Error('não é JPG nem PNG');
+    var bm=await createImageBitmap(b,{colorSpaceConversion:'none',premultiplyAlpha:'none'}),k=Math.min(1,4096/Math.max(bm.width,bm.height)),c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+    c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);x.drawImage(bm,0,0,c.width,c.height);bm.close();
+    M.IMAGENS[u]={w:c.width,h:c.height,rgba:new Uint8Array(x.getImageData(0,0,c.width,c.height).data.buffer),bytes:new Uint8Array(await b.arrayBuffer()),mime:b.type};
+  }).catch(function(e){delete FOTO[u];throw new Error(u+': '+e.message)});
+}
+function esperaFotos(spec){
+  var l=M.fotosDe(spec).filter(function(u){return !M.IMAGENS[u]});if(!l.length)return;
+  log('Carregando texturas…','');
+  Promise.all(l.map(lerFoto)).then(function(){if(S.spec!==spec)return;Object.keys(M.MATS).forEach(function(k){delete M.MATS[k]});applySpec(spec,{noHist:true,galeria:true});log('Texturas carregadas.','ok')},function(e){log('Não carreguei a textura '+e.message,'bad')});
+}
 function applySpec(spec,o){
   var tocando=S.play,tempo=animTime();ensureNames(spec.partes);centrarExtrusoes(spec);
   registerSpecMaterials(spec).forEach(function(w){log(w,'warn')});
@@ -687,7 +703,8 @@ function applySpec(spec,o){
   var r=buildSpec(spec);
   S.spec=spec;if(o.novo||o.fit)freshTree(spec);$('specTxt').value=specAberta(spec);specResumo(spec);
   setModel(r.root,{kind:'spec',clips:buildClips(spec,r.root,r.warns),label:slug(spec.nome||'maquina')+'.glb',fit:o.fit,example:o.example});
-  r.warns.forEach(function(w){log(w,'warn')});
+  var falta=M.fotosDe(spec).some(function(u){return !M.IMAGENS[u]});
+  r.warns.forEach(function(w){if(!falta||!/não foi carregada/.test(w))log(w,'warn')});if(falta)esperaFotos(spec);
   refreshSel();
   if(o.sheet!==false)makeSheet().catch(function(){});/* desenha as vistas já nesta linha, com o modelo parado */
   if(tocando)playAnim(tempo);

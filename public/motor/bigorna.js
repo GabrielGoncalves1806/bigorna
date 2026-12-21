@@ -66,9 +66,11 @@ function defineMat(key,d,warns){
   if(d.procedural!=null)warns.push('Material "'+key+'": "procedural" não existe, use "textura": {"tipo":"ruido","escala":0.3,"forca":0.6,"semente":5}.');
   if(d.textura!=null){
     var po=typeof d.textura==='object'?d.textura:{tipo:d.textura},tt=String(po.tipo||'').trim(),img=/^(data:|https?:)/i.test(tt)||tt.length>200;
-    if(/^https?:/i.test(tt))warns.push('Material "'+key+'": textura por link só é baixada pelo servidor MCP; aqui cole o PNG como data:image/png;base64,...');
+    if(ehFoto(po))o.tx={tipo:tt,img:true,foto:[tt,po.normal,po.aspereza].map(function(u){return u?String(u).trim():null}),escala:Math.max(.005,num(po.escala!=null?po.escala:d.escala_textura,1)),forca:1,giro:false,semente:num(po.semente,91),auto:po.veio===true,relevo:clamp01(num(po.relevo!=null?po.relevo:d.relevo,1))};
+    else if(/^https?:/i.test(tt))warns.push('Material "'+key+'": textura por link só é baixada pelo servidor MCP; aqui cole o PNG como data:image/png;base64,...');
     else if(!img&&!TEXTURAS[tt])warns.push('Material "'+key+'": textura "'+tt+'" não existe; tem '+Object.keys(TEXTURAS).join(', ')+' ou um PNG.');
-    else{o.tx={tipo:tt,img:img,escala:Math.max(img||!TEXTURAS[tt].cel?.005:.0005,num(po.escala!=null?po.escala:d.escala_textura,img?.5:TEXTURAS[tt].escala))*(img?1:TEXTURAS[tt].cel||1),forca:clamp01(num(po.forca!=null?po.forca:d.forca_textura,.6)),giro:num(po.giro!=null?po.giro:d.giro_textura,0)%180===90,semente:num(po.semente,91),auto:tt==='veio'&&po.giro==null&&d.giro_textura==null,relevo:clamp01(num(po.relevo!=null?po.relevo:d.relevo,img?0:TEXTURAS[tt].rel))};if(img&&d.cor==null&&!base)PAL[key]='#ffffff'}
+    else{o.tx={tipo:tt,img:img,escala:Math.max(img||!TEXTURAS[tt].cel?.005:.0005,num(po.escala!=null?po.escala:d.escala_textura,img?.5:TEXTURAS[tt].escala))*(img?1:TEXTURAS[tt].cel||1),forca:clamp01(num(po.forca!=null?po.forca:d.forca_textura,.6)),giro:num(po.giro!=null?po.giro:d.giro_textura,0)%180===90,semente:num(po.semente,91),auto:tt==='veio'&&po.giro==null&&d.giro_textura==null,relevo:clamp01(num(po.relevo!=null?po.relevo:d.relevo,img?0:TEXTURAS[tt].rel))};}
+    if(o.tx&&o.tx.img&&d.cor==null&&!base)PAL[key]='#ffffff';
   }
   if(d.arranhoes!=null){
     var ar=d.arranhoes,ao=ar&&typeof ar==='object'?ar:{quantidade:ar},qt=ao.quantidade==null||ao.quantidade===true?.5:ao.quantidade===false?0:Number(ao.quantidade),ac=ao.cor!=null?parseHex(ao.cor):null;
@@ -80,6 +82,20 @@ function defineMat(key,d,warns){
   }
   if(d.tipo==='pbr'){o.pbr={texturas:d.texturas||{},repeticao:d.repeticao||[1,1]};if(!PBR_HOOK)warns.push('Material "'+key+'": texturas PBR ainda não são importadas; usei só cor/rugosidade/metalico.')}
   MATDEF[key]=o;Object.keys(MATS).forEach(function(id){if(id===key||id.indexOf(key+'~')===0)delete MATS[id]});return key;
+}
+/* Material fotográfico: "textura":{"tipo":cor,"normal":relevo,"aspereza":brilho}, cada um um link de JPG, PNG ou WebP. Quem chama baixa e decodifica antes (IMAGENS); o motor não acessa a rede.
+   Os mapas seguem o glTF: normal com o verde pra cima, aspereza no canal G. O arquivo original vai inteiro pro GLB, sem recomprimir. */
+var IMAGENS={};
+function ehFoto(t){return !!t&&typeof t==='object'&&(/^\/texturas\//.test(String(t.tipo||'').trim())||/^(https?:|\/)/i.test(String(t.tipo||'').trim())&&!!(t.normal||t.aspereza))}
+function fotosDe(spec){
+  var r={};(function anda(v){if(!v||typeof v!=='object')return;if(ehFoto(v.textura))[v.textura.tipo,v.textura.normal,v.textura.aspereza].forEach(function(u){if(u)r[String(u).trim()]=1});Object.keys(v).forEach(function(k){anda(v[k])})})({m:spec&&spec.materiais,p:spec&&spec.partes});
+  return Object.keys(r);
+}
+function fotoTex(tx){
+  var key='foto'+JSON.stringify([tx.foto,tx.relevo]);if(TXC[key])return TXC[key];
+  var L=tx.foto.map(function(u){if(!u)return null;var im=IMAGENS[u];if(!im)throw new Error('a imagem '+u+' não foi carregada');return im});
+  var faz=function(im,srgb,vira){if(!im)return null;var d=im.rgba;if(vira){d=d.slice();for(var i=1;i<d.length;i+=4)d[i]=255-d[i]}var t=texDados(d,im.w,im.h,srgb);t.anisotropy=8;t.image.bytes=im.bytes;t.image.mime=im.mime;return t};/* aqui o v cresce pra baixo da imagem: o verde do relevo inverte na tela, e no arquivo vai o original */
+  return TXC[key]={cor:faz(L[0],true),relevo:tx.relevo>0?faz(L[1],false,true):null,brilho:faz(L[2]),foto:true,forca:tx.relevo};
 }
 function registerSpecMaterials(spec){
   var warns=[],defs=spec&&spec.materiais||{};
@@ -718,7 +734,7 @@ function flatGeo(P,T){
 }
 /* Anéis de baixo pra cima. "raio" e "y" podem ser lista: os valores se repetem em volta, e é isso que faz pontas e dobras. */
 function ringsGeo(p){
-  var A=Array.isArray(p.aneis)?p.aneis:[],n=Math.max(3,Math.min(48,Math.round(num(p.lados,8)))),P=[],T=[];
+  var A=Array.isArray(p.aneis)?p.aneis:[],n=Math.max(3,Math.min(96,Math.round(num(p.lados,8)))),P=[],T=[];
   if(A.length<2)throw new Error('aneis precisa de pelo menos 2 anéis {"y","raio"}');if(A.length>40)throw new Error('aneis aceita até 40 anéis');
   var val=function(v,i,d){return Array.isArray(v)?num(v[i%v.length],d):num(v,d)};
   var R=A.map(function(a,k){
@@ -908,11 +924,12 @@ var ENROLA={cilindro:'cil',cone:'cil',aneis:'cil',esfera:'cil'};
 function encaixar(m,esc,seed,modo,auto){var g=m.geometry;m.geometry=mapear(g,esc,seed,modo,auto);if(g.index)g.dispose();m.userData.veste=['uv',esc,seed,modo||'plano',!!auto]}
 /* veste a malha com a textura do material; manchas da peça entram na mesma textura (o GLB só leva uma textura de cor) */
 function textureMesh(m,tx,stain,stainSize,seed,modo){
-  var k=m.material.name,cells=stain?Math.max(1,Math.min(16,Math.round(tx.escala/Math.max(.002,stainSize)))):0,t=textureTex(tx,stain,cells,m.material.roughness,m.material.color,m.material.metalness),id=k+'~tx'+t.cor.uuid;
+  var k=m.material.name,cells=stain?Math.max(1,Math.min(16,Math.round(tx.escala/Math.max(.002,stainSize)))):0,t=tx.foto?fotoTex(tx):textureTex(tx,stain,cells,m.material.roughness,m.material.color,m.material.metalness),id=k+'~tx'+t.cor.uuid;
   if(!m.userData.veste||!m.geometry.attributes.uv)encaixar(m,tx.escala,seed,modo,tx.auto);
   if(!MATS[id]){
     var n=MATS[id]=m.material.clone();n.name=k;n.map=t.cor;if(t.relevo)n.normalMap=t.relevo;
-    if(t.brilho){n.roughnessMap=n.metalnessMap=t.brilho;n.roughness=t.teto}
+    if(t.foto){if(t.brilho){n.roughnessMap=t.brilho;if((MATDEF[k]||{}).r==null)n.roughness=1}if(t.relevo)n.normalScale.set(t.forca,t.forca)}
+    else if(t.brilho){n.roughnessMap=n.metalnessMap=t.brilho;n.roughness=t.teto}
     if(t.cor0){n.userData.corLisa={r:n.color.r,g:n.color.g,b:n.color.b};n.color.setRGB(t.cor0.r,t.cor0.g,t.cor0.b);n.metalness=t.metal}/* o FBX vai sem textura: leva a cor da tinta */
   }
   m.material=MATS[id];
@@ -997,6 +1014,8 @@ function naLista(l,t,d){
   if(!Array.isArray(l))return num(l,d);if(l.length<2)return num(l[0],d);
   t=clamp01(t);var x=t*(l.length-1),i=Math.min(l.length-2,Math.floor(x));return num(l[i],d)+(num(l[i+1],d)-num(l[i],d))*(x-i);
 }
+/* Escala do perfil num ponto do caminho: número (igual nos dois lados) ou [largura, altura] */
+function escalaXY(l,t){var par=Array.isArray(l)&&l.some(Array.isArray);return [0,1].map(function(c){return Math.max(.001,naLista(par?l.map(function(v){return Array.isArray(v)?v[c]:v}):l,t,1))})}
 /* Varredura: um perfil 2D qualquer desliza por uma curva, afinando/engrossando e torcendo.
    Perfil no plano local: x = lado, y = cima (em relação a "cima", padrão +Y). */
 function sweepGeo(p){
@@ -1006,7 +1025,7 @@ function sweepGeo(p){
   if(prof.length<3||prof.length>64)throw new Error('o "perfil" da varredura vai de 3 a 64 pontos');
   if(polyArea(prof)<0)prof.reverse();
   var pts=P3(p.pontos,'varredura'),fecha=!!p.fechada&&pts.length>2,curve=new THREE.CatmullRomCurve3(pts,fecha,'centripetal'),
-    seg=Math.max(fecha?8:2,Math.min(200,Math.round(num(p.segmentos,pts.length*8)))),up0=vec3(p.cima,[0,1,0]).normalize(),tor=rad(num(p.torcer,0)),n=prof.length,C=[],V=[],I=[],side=null,i,j;
+    seg=Math.max(fecha?8:2,Math.min(200,Math.round(num(p.segmentos,pts.length*8)))),up0=vec3(p.cima,[0,1,0]).normalize(),tor=rad(num(p.torcer,0)),n=prof.length,C=[],V=[],I=[],side=null,par=Array.isArray(p.escala_perfil)&&p.escala_perfil.some(Array.isArray),i,j;
   for(i=0;i<=seg;i++){
     var tan=curve.getTangentAt(i/seg).normalize();
     side=side?side.clone().addScaledVector(tan,-side.dot(tan)):new THREE.Vector3().crossVectors(up0,tan);
@@ -1018,8 +1037,11 @@ function sweepGeo(p){
   var ac=[0],pe=0,Mt=[],n1=n+1,comp=curve.getLength(),anel=prof.concat([prof[0]]);
   for(j=0;j<n;j++){pe+=Math.hypot(anel[j+1][0]-anel[j][0],anel[j+1][1]-anel[j][1]);ac.push(pe)}
   for(i=0;i<=seg;i++){
-    var q=C[fecha&&i===seg?0:i],t=fecha&&i===seg?0:i/seg,up=new THREE.Vector3().crossVectors(q.t,q.s).normalize(),s=Math.max(.001,naLista(p.escala_perfil,t,1)),g=tor*t+sobra*t,ca=Math.cos(g),sa=Math.sin(g);
-    anel.forEach(function(k,j){var v=q.c.clone().addScaledVector(q.s,(k[0]*ca-k[1]*sa)*s).addScaledVector(up,(k[0]*sa+k[1]*ca)*s);V.push(v.x,v.y,v.z);Mt.push(i/seg*comp,fecha?comp:0,ac[j]/pe,pe)});
+    var q=C[fecha&&i===seg?0:i],t=fecha&&i===seg?0:i/seg,up=new THREE.Vector3().crossVectors(q.t,q.s).normalize(),s=escalaXY(p.escala_perfil,t),g=tor*t+sobra*t,ca=Math.cos(g),sa=Math.sin(g);
+    var B=anel.map(function(k){return [k[0]*s[0],k[1]*s[1]]}),real=null;
+    /* perfil que muda de proporção: a textura anda em metros de verdade em volta, medida a partir do meio, pra não esticar onde a peça alarga */
+    if(par){real=[0];for(j=0;j<n;j++)real.push(real[j]+Math.hypot(B[j+1][0]-B[j][0],B[j+1][1]-B[j][1]));var meio=real[n>>1];real=real.map(function(v){return v-meio})}
+    B.forEach(function(k,j){var v=q.c.clone().addScaledVector(q.s,k[0]*ca-k[1]*sa).addScaledVector(up,k[0]*sa+k[1]*ca);V.push(v.x,v.y,v.z);Mt.push(i/seg*comp,fecha?comp:0,real?real[j]:ac[j]/pe,real?0:pe)});
   }
   for(i=0;i<seg;i++)for(j=0;j<n;j++){var a=i*n1+j,b=a+1,i2=(i+1)*n1;I.push(a,b,i2+j,b,i2+j+1,i2+j)}
   if(!fecha)[0,seg].forEach(function(k){var o=V.length/3;for(j=0;j<n;j++){for(var c=0;c<3;c++)V.push(V[(k*n1+j)*3+c]);Mt.push(0,0,0,-1)}
@@ -1959,16 +1981,16 @@ function toGlb(root,clips){
   function unit(src){var r=new Float32Array(src.length);for(var i=0;i<src.length;i+=3){var l=Math.hypot(src[i],src[i+1],src[i+2]);if(l>1e-8){r[i]=src[i]/l;r[i+1]=src[i+1]/l;r[i+2]=src[i+2]/l}else r[i+1]=1}return r}
   function textura(t,relevo){
     if(ti[t.uuid]!=null)return ti[t.uuid];var im=t.image;
-    if(relevo){im={width:im.width,height:im.height,data:im.data.slice()};for(var v=1;v<im.data.length;v+=4)im.data[v]=255-im.data[v]}/* no glTF o verde aponta pra cima da imagem, e o v daqui cresce pra baixo */
+    if(relevo&&!im.bytes){im={width:im.width,height:im.height,data:im.data.slice()};for(var v=1;v<im.data.length;v+=4)im.data[v]=255-im.data[v]}/* no glTF o verde aponta pra cima da imagem, e o v daqui cresce pra baixo */
     j.images=j.images||[];j.textures=j.textures||[];j.samplers=j.samplers||[];var fl=t.magFilter===THREE.NearestFilter?9728:9729,mf=t.generateMipmaps&&fl===9729?9987:fl,wr=t.wrapS===THREE.RepeatWrapping?10497:33071,si=j.samplers.findIndex(function(q){return q.magFilter===fl&&q.minFilter===mf&&q.wrapS===wr});if(si<0){j.samplers.push({magFilter:fl,minFilter:mf,wrapS:wr,wrapT:wr});si=j.samplers.length-1}
-    j.images.push({bufferView:view(pngBytes(im.width,im.height,im.data)),mimeType:'image/png'});j.textures.push({source:j.images.length-1,sampler:si});return ti[t.uuid]=j.textures.length-1;
+    if(im.bytes)j.images.push({bufferView:view(im.bytes),mimeType:im.mime});else j.images.push({bufferView:view(pngBytes(im.width,im.height,im.data)),mimeType:'image/png'});j.textures.push({source:j.images.length-1,sampler:si});return ti[t.uuid]=j.textures.length-1;
   }
   /* "-vcol" faz o Godot ligar a sombra gravada nos vértices; ele tira o sufixo ao importar */
   function material(m){
     if(mi[m.uuid]!=null)return mi[m.uuid];
     var o={name:m.name+(m.vertexColors?'-vcol':''),pbrMetallicRoughness:{baseColorFactor:[m.color.r,m.color.g,m.color.b,m.transparent?m.opacity:1],metallicFactor:m.metalness,roughnessFactor:m.roughness}};
     if(m.map)o.pbrMetallicRoughness.baseColorTexture={index:textura(m.map)};
-    if(m.roughnessMap)o.pbrMetallicRoughness.metallicRoughnessTexture={index:textura(m.roughnessMap)};if(m.normalMap)o.normalTexture={index:textura(m.normalMap,true)};
+    if(m.roughnessMap)o.pbrMetallicRoughness.metallicRoughnessTexture={index:textura(m.roughnessMap)};if(m.normalMap){o.normalTexture={index:textura(m.normalMap,true)};if(m.normalScale&&m.normalScale.x!==1)o.normalTexture.scale=m.normalScale.x}
     if(m.transparent)o.alphaMode='BLEND';else if(m.alphaTest>0){o.alphaMode='MASK';o.alphaCutoff=m.alphaTest}if(m.side===THREE.DoubleSide)o.doubleSided=true;
     var e=[m.emissive.r,m.emissive.g,m.emissive.b].map(function(v){return v*m.emissiveIntensity}),mx=Math.max.apply(null,e);
     if(mx>0){
@@ -2010,7 +2032,7 @@ function toGlb(root,clips){
   return out;
 }
 
-return {deflar:deflar,FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,centrarExtrusoes:centrarExtrusoes,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,deformObject:deformObject,placements:placements,usarSolidos:usarSolidos,precisaSolidos:precisaSolidos,RAIZ:RAIZ,acharAlvo:acharAlvo,sweepGeo:sweepGeo,voxelGeo:voxelGeo,voxelObject:voxelObject,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
+return {IMAGENS:IMAGENS,fotosDe:fotosDe,deflar:deflar,FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,centrarExtrusoes:centrarExtrusoes,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,deformObject:deformObject,placements:placements,usarSolidos:usarSolidos,precisaSolidos:precisaSolidos,RAIZ:RAIZ,acharAlvo:acharAlvo,sweepGeo:sweepGeo,voxelGeo:voxelGeo,voxelObject:voxelObject,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
 }
 return {criar:criar};
 });

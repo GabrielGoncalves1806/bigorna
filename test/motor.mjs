@@ -25,6 +25,19 @@ is(perto(tam(geo({})), tam(geo({ estufamento: .4 }))), 'padrão 0,4');
   is(!borda, 'a luz vira a aresta sem quina', borda); is(p.count === 386 && I.length / 3 === 768, '8x8 por face', [p.count, I.length / 3]);
 }
 
+console.log('material fotográfico');
+{
+  const foto = { tipo: '/texturas/nogueira_cor.jpg', normal: '/texturas/nogueira_normal.jpg', aspereza: '/texturas/nogueira_arm.jpg', escala: .8, veio: true }, spec = { materiais: { m: { textura: foto } }, partes: [{ nome: 'x', tipo: 'caixa', material: 'm', pos: [0, .1, 0] }] };
+  const M = Motor.criar(T), urls = M.fotosDe(spec); is(urls.length === 3 && !M.fotosDe({ materiais: { a: { textura: 'veio' }, b: { textura: { tipo: 'https://x.com/a.png' } } }, partes: [] }).length, 'lista as imagens que a spec pede, e PNG comum por link segue o caminho antigo', urls);
+  const sem = monta(spec); is(sem.w.some(x => /não foi carregada/.test(x)) && sem.root.children.length === 1, 'sem a imagem, avisa e monta mesmo assim', sem.w);
+  const cru = {}; for (const u of urls) { cru[u] = new Uint8Array(readFileSync(resolve(here, '../public' + u))); M.IMAGENS[u] = { w: 2, h: 2, rgba: new Uint8Array(16).fill(100), bytes: cru[u], mime: 'image/jpeg' } }
+  const m = monta(spec, M), g = M.toGlb(m.root, []), { ok, j } = lerGlb(g), bin = 20 + new DataView(g.buffer, g.byteOffset).getUint32(12, true) + 8, mt = j.materials[0];
+  is(ok && j.images.length === 3 && j.images.every((im, i) => { const v = j.bufferViews[im.bufferView]; return im.mimeType === 'image/jpeg' && Object.values(cru).some(c => c.length === v.byteLength && Buffer.compare(c, g.subarray(bin + v.byteOffset, bin + v.byteOffset + v.byteLength)) === 0) }), 'o GLB leva os três arquivos originais, sem recomprimir', j.images);
+  is(mt.normalTexture && mt.pbrMetallicRoughness.baseColorTexture && mt.pbrMetallicRoughness.metallicRoughnessTexture && mt.pbrMetallicRoughness.metallicFactor === 0 && mt.pbrMetallicRoughness.roughnessFactor === 1, 'cor, relevo e aspereza ligados no material', mt);
+  let tela; m.root.traverse(q => { if (q.isMesh) tela = q.material }); is(tela.normalMap.image.data[1] === 155 && tela.normalMap.image.data[0] === 100, 'na tela o verde do relevo inverte, porque o v cresce pra baixo');
+  const q = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]], v = monta({ partes: [{ nome: 'v', tipo: 'varredura', perfil: q, pontos: [[0, 0, 0], [0, 0, 1]], escala_perfil: [[.1, .02], [.1, .3]] }] }), b = new T.Box3().setFromObject(v.root).getSize(new T.Vector3()); is(Math.abs(b.x - .1) < 1e-4 && Math.abs(b.y - .3) < 1e-4, 'escala_perfil em pares muda a proporção do perfil', b.toArray());
+}
+
 console.log('caixa de borda redonda');
 {
   /* a caixa certa é igual dos dois lados: cada ponto tem o espelhado em x e em y */
