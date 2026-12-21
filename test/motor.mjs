@@ -115,6 +115,16 @@ is(tem(valida({ partes: [cx('a', [0, 100, 0], { tamanho: [200, 200, 200] })] }),
   const cx0 = Math.round(128 - .25 * 256 / f.quadro_m) - 15, cx1 = Math.round(128 + .25 * 256 / f.quadro_m) - 15;
   is(faixa(cx0) > 3 * Math.max(1, faixa(cx1)), 'vistas mostram as manchas (lidas por pixel), e a caixa limpa continua lisa', [faixa(cx0), faixa(cx1)]) }
 
+{ const dec = (o = {}) => monta({ partes: [{ nome: 'fundo', tipo: 'caixa', tamanho: [.3, .3, .02], pos: [0, .15, 0], material: '#0000ff' }, { nome: 'logo', tipo: 'decalque', tamanho: [.2, 0], pos: [0, .15, .0102], paleta: { a: '#ff0000' }, pixels: ['aa', 'a.'], ...o }] });
+  const m = dec(), f = Vistas.criar(T).folha(m.root, 512), q = f.quadro_m, px = (x, y) => { const X = Math.round(128 + x * 256 / q), Y = Math.round(128 - (y - .15) * 256 / q), o = (Y * 512 + X) * 4; return [...f.rgba.slice(o, o + 3)] };
+  const dom = c => c.indexOf(Math.max(...c)), b = new T.Box3(); m.root.traverse(o => { if (o.isMesh && /decalque/.test(o.material.name)) b.setFromObject(o) });
+  is(dom(px(-.05, .2)) === 0 && dom(px(.05, .1)) === 2 && Math.abs(b.getSize(new T.Vector3()).y - .2) < 1e-6, 'decalque: pixel cheio aparece, "." deixa ver o que está atrás, e a altura segue a proporção', [px(-.05, .2), px(.05, .1)]);
+  const g = m.M.toGlb(m.root, []), j = JSON.parse(new TextDecoder().decode(g.subarray(20, 20 + new DataView(g.buffer).getUint32(12, true)))), mt = j.materials.find(x => /decalque/.test(x.name));
+  is(mt.alphaMode === 'MASK' && j.samplers[j.textures[mt.pbrMetallicRoughness.baseColorTexture.index].sampler].magFilter === 9728, 'decalque vai pro GLB com recorte (MASK) e pixel nítido (nearest)', [mt, j.samplers]);
+  let erro = ''; try { dec({ pixels: ['ax'] }) } catch (e) { erro = e.message } const w = erro || dec({ pixels: ['ax'] }).w.join(' ');
+  is(/letra "x"/.test(w), 'decalque com letra fora da paleta diz qual letra', w) }
+{ const m = monta({ partes: [{ nome: 'fina', tipo: 'contorno', contorno: [[0, 0], [.1, 0], [.1, .1]], tamanho: [0, 0, .0005] }] }), b = new T.Box3().setFromObject(m.root); is(Math.abs(b.getSize(new T.Vector3()).z - .0005) < 1e-6, 'contorno respeita espessura fina (0,5 mm), sem subir pra 2 mm', b.getSize(new T.Vector3()).z) }
+
 console.log('vistas');
 {
   const cor = (f, x, y) => [...f.rgba.slice((y * f.largura + x) * 4, (y * f.largura + x) * 4 + 3)], m = monta({ partes: [cx('vermelha', [.3, .2, 0], { material: '#ff0000' }), cx('azul', [-.3, .2, 0], { material: '#0000ff' }), { nome: 'pino', tipo: 'caixa', tamanho: [.1, .1, .3], pos: [0, .2, .3], material: '#00ff00' }] }), f = Vistas.criar(T).folha(m.root, 512);

@@ -281,7 +281,7 @@ function freeContourGeo(points,depth,arred){
     algum=true;var p1=B.clone().lerp(A,k/la),p2=B.clone().lerp(C,k/lc);if(i===0)sh.moveTo(p1.x,p1.y);else sh.lineTo(p1.x,p1.y);sh.quadraticCurveTo(B.x,B.y,p2.x,p2.y);
   });
   sh.closePath();
-  var d=Math.max(.002,Math.abs(Number(depth)||.04)),g=new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,steps:1,curveSegments:algum?6:2});g.translate(0,0,-d/2);return g;
+  var d=Math.max(.0002,Math.abs(Number(depth)||.04)),g=new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,steps:1,curveSegments:algum?6:2});g.translate(0,0,-d/2);return g;
 }
 function leafGeo(w,h,bend){
   var sh=new THREE.Shape();sh.moveTo(0,-h/2);sh.bezierCurveTo(w*.65,-h*.28,w*.65,h*.2,0,h/2);sh.bezierCurveTo(-w*.65,h*.2,-w*.65,-h*.28,0,-h/2);sh.closePath();
@@ -395,6 +395,23 @@ function strapGeo(p,w,e){
     var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(k?[0,1,2,0,2,3]:[0,2,1,0,3,2]);g.computeVertexNormals();out.push(g);
   });
   return mergeGeos(out);
+}
+/* Decalque: pixel art escrita em texto (paleta de letras + linhas), num plano fino virado pra +Z. "." é transparente (recortado, não mistura).
+   A IA consegue escrever isso sem gerar bytes de imagem, e vira textura comum no GLB. */
+var DECAL={};
+function decalTex(p){
+  var pal=p.paleta&&typeof p.paleta==='object'?p.paleta:{},L=Array.isArray(p.pixels)?p.pixels.map(String):[];
+  if(!L.length)throw new Error('decalque precisa de "pixels": lista de linhas de texto, uma letra por pixel');
+  var h=L.length,w=Math.max.apply(null,L.map(function(l){return l.length}));
+  if(w>128||h>128)throw new Error('decalque aceita até 128 x 128 pixels (veio '+w+' x '+h+')');
+  var cor={};Object.keys(pal).forEach(function(k){var c=parseHex(String(pal[k]));if(!c)throw new Error('decalque: cor "'+pal[k]+'" da letra "'+k+'" é inválida');var h=c.hex;cor[k.charAt(0)]=[parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16),Math.round(c.a*255)]});
+  var key=JSON.stringify([cor,L,!!p.suave]);if(DECAL[key])return DECAL[key];
+  var px=new Uint8Array(w*h*4);
+  for(var r=0;r<h;r++)for(var x=0;x<w;x++){var ch=L[r].charAt(x)||'.',o=((h-1-r)*w+x)*4,c=cor[ch];
+    if(ch==='.'||ch===' ')continue;if(!c)throw new Error('decalque: a letra "'+ch+'" (linha '+(r+1)+') não está na "paleta"');
+    px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c[3]}
+  var t=new THREE.DataTexture(px,w,h,THREE.RGBAFormat);t.encoding=THREE.sRGBEncoding;t.magFilter=t.minFilter=p.suave?THREE.LinearFilter:THREE.NearestFilter;t.needsUpdate=true;
+  return DECAL[key]={t:t,w:w,h:h};
 }
 function rockGeo(rx,ry,rz,seed,irr,smooth){
   var g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,R=rng(seed),ph=[R()*6,R()*6,R()*6,R()*6];
@@ -762,7 +779,7 @@ function facetGeo(g,forca,seed){
   var r=new THREE.BufferGeometry();r.setAttribute('position',new THREE.Float32BufferAttribute(V,3));r.computeVertexNormals();return r;
 }
 /* Quem já é chapado (rachada), emite luz ou não pode perder o desenho fica de fora; organico tem o próprio modo facetado */
-var SEMFACE={led:1,tela:1,rachada:1,organico:1},SEMFACE_COR={led:1,tela:1,rachada:1},SEMDESVIO={lamina:1,contorno:1,extrusao:1,grade:1,moldura:1,vidro:1};
+var SEMFACE={led:1,tela:1,rachada:1,organico:1,decalque:1},SEMFACE_COR={led:1,tela:1,rachada:1,decalque:1},SEMDESVIO={lamina:1,contorno:1,extrusao:1,grade:1,moldura:1,vidro:1};
 function facetForce(v){return v===true?.5:v===false||v==null?null:isFinite(Number(v))?clamp01(Number(v)):null}
 function makePart(t,dim,lados,ch,mk,soft,seed,p){
   var m;
@@ -774,6 +791,10 @@ function makePart(t,dim,lados,ch,mk,soft,seed,p){
     case 'organico':return new THREE.Mesh(organicBlobGeo(dim(0,.2),dim(1,.2),dim(2,.2),seed||11,lados,p.facetado===true),getMat(mk));
     case 'massa':return new THREE.Mesh(massaGeo(p),getMat(mk));
     case 'curva':return new THREE.Mesh(curveGeo(p,dim(0,.025),lados),getMat(mk));
+    case 'decalque':{
+      var dt=decalTex(p),dw=dim(0,0),dh=dim(1,0);if(!dw&&!dh)dw=.1;if(!dw)dw=dh*dt.w/dt.h;if(!dh)dh=dw*dt.h/dt.w;
+      var dm=new THREE.MeshStandardMaterial({color:0xffffff,map:dt.t,alphaTest:.5,roughness:num(p.rugosidade,.7),metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});dm.name='decalque_'+slug(p.nome||'sem_nome');
+      return new THREE.Mesh(new THREE.PlaneGeometry(dw,dh),dm)}
     case 'cinta':return new THREE.Mesh(strapGeo(p,dim(0,.02),dim(1,.002)),getMat(mk));
     case 'tronco':return new THREE.Mesh(trunkGeo(p,dim(0,.06),lados,dim(1,.72),seed||5),getMat(mk));
     case 'folhas':return new THREE.Mesh(leafClusterGeo(dim(0,.12),dim(1,.3),dim(2,6),seed||3,rad(num(p.inclinacao,55)),num(p.curvatura,.4)),getMat(mk));
@@ -824,7 +845,7 @@ function makeExtrusion(p,mk,lados){
 }
 /* Hierarquia: tipo "grupo" tem "partes" (filhos) e transformação própria (pos/rot/escala); filhos usam coordenadas locais do grupo.
    Todo nó leva userData.idx = índice da peça de nível raiz, então clicar em qualquer filho seleciona o grupo inteiro. */
-var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva cinta tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha grade tela led vidro extrusao'.split(' ');
+var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva cinta decalque tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha grade tela led vidro extrusao'.split(' ');
 function buildList(list,parent,ctx,top,base){
   (Array.isArray(list)?list:[]).forEach(function(p,k){
     var idx=ctx.n++,ti=top==null?k:top,pth=(base||[]).concat(k);
@@ -1178,14 +1199,14 @@ function toGlb(root,clips){
   function unit(src){var r=new Float32Array(src.length);for(var i=0;i<src.length;i+=3){var l=Math.hypot(src[i],src[i+1],src[i+2]);if(l>1e-8){r[i]=src[i]/l;r[i+1]=src[i+1]/l;r[i+2]=src[i+2]/l}else r[i+1]=1}return r}
   function textura(t){
     if(ti[t.uuid]!=null)return ti[t.uuid];var im=t.image;
-    j.images=j.images||[];j.textures=j.textures||[];j.samplers=j.samplers||[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071},{magFilter:9729,minFilter:9729,wrapS:10497,wrapT:10497}];
-    j.images.push({bufferView:view(pngBytes(im.width,im.height,im.data)),mimeType:'image/png'});j.textures.push({source:j.images.length-1,sampler:t.wrapS===THREE.RepeatWrapping?1:0});return ti[t.uuid]=j.textures.length-1;
+    j.images=j.images||[];j.textures=j.textures||[];j.samplers=j.samplers||[];var fl=t.magFilter===THREE.NearestFilter?9728:9729,wr=t.wrapS===THREE.RepeatWrapping?10497:33071,si=j.samplers.findIndex(function(q){return q.magFilter===fl&&q.wrapS===wr});if(si<0){j.samplers.push({magFilter:fl,minFilter:fl,wrapS:wr,wrapT:wr});si=j.samplers.length-1}
+    j.images.push({bufferView:view(pngBytes(im.width,im.height,im.data)),mimeType:'image/png'});j.textures.push({source:j.images.length-1,sampler:si});return ti[t.uuid]=j.textures.length-1;
   }
   function material(m){
     if(mi[m.uuid]!=null)return mi[m.uuid];
     var o={name:m.name,pbrMetallicRoughness:{baseColorFactor:[m.color.r,m.color.g,m.color.b,m.transparent?m.opacity:1],metallicFactor:m.metalness,roughnessFactor:m.roughness}};
     if(m.map)o.pbrMetallicRoughness.baseColorTexture={index:textura(m.map)};
-    if(m.transparent)o.alphaMode='BLEND';if(m.side===THREE.DoubleSide)o.doubleSided=true;
+    if(m.transparent)o.alphaMode='BLEND';else if(m.alphaTest>0){o.alphaMode='MASK';o.alphaCutoff=m.alphaTest}if(m.side===THREE.DoubleSide)o.doubleSided=true;
     var e=[m.emissive.r,m.emissive.g,m.emissive.b].map(function(v){return v*m.emissiveIntensity}),mx=Math.max.apply(null,e);
     if(mx>0){
       var f=Math.max(1,mx)*(m.userData.brilho||1);o.emissiveFactor=mx>1?e.map(function(v){return v/mx}):e;

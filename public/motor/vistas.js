@@ -22,7 +22,7 @@ function criar(THREE){
         var cr=1,cg=1,cb=1;/* a textura (map) é lida por pixel em tela() */
         tom(C,i*3,cr*m.color.r*k*(l+.95*(.1+.9*h))+er,cg*m.color.g*k*(l+.95*(.12+.88*h))+eg,cb*m.color.b*k*(l+.95*(.16+.84*h))+eb);
       }
-      var tx=m.map&&m.map.image&&m.map.image.data&&g.attributes.uv?{w:m.map.image.width,h:m.map.image.height,d:m.map.image.data,uv:g.attributes.uv.array,rep:m.map.wrapS===THREE.RepeatWrapping}:null;
+      var tx=m.map&&m.map.image&&m.map.image.data&&g.attributes.uv?{w:m.map.image.width,h:m.map.image.height,d:m.map.image.data,uv:g.attributes.uv.array,rep:m.map.wrapS===THREE.RepeatWrapping,corte:m.alphaTest>0?m.alphaTest*255:0}:null;
       L.push({P:P,C:C,T:tx,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
     });
     return L;
@@ -41,10 +41,11 @@ function criar(THREE){
         var x0=Math.max(0,Math.ceil(Math.min(X[a],X[b],X[c])-.5)),x1=Math.min(w-1,Math.floor(Math.max(X[a],X[b],X[c])-.5)),y0=Math.max(0,Math.ceil(Math.min(Y[a],Y[b],Y[c])-.5)),y1=Math.min(w-1,Math.floor(Math.max(Y[a],Y[b],Y[c])-.5));
         for(var py=y0;py<=y1;py++)for(var px=x0;px<=x1;px++){
           var sx=px+.5,sy=py+.5,u=((X[b]-sx)*(Y[c]-sy)-(X[c]-sx)*(Y[b]-sy))/ar,v=((X[c]-sx)*(Y[a]-sy)-(X[a]-sx)*(Y[c]-sy))/ar,s=1-u-v;if(u<0||v<0||s<0)continue;
-          var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d<-1||d>1||d>=Z[k])continue;if(m.a===1)Z[k]=d;
+          var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d<-1||d>1||d>=Z[k])continue;
           var tr=1,tg=1,tb=1;
           if(TX){var U=TX.uv,tu=u*U[a*2]+v*U[b*2]+s*U[c*2],tv=u*U[a*2+1]+v*U[b*2+1]+s*U[c*2+1];
-            if(TX.rep){tu-=Math.floor(tu);tv-=Math.floor(tv)}var ti=(Math.min(TX.h-1,Math.max(0,Math.floor(tv*TX.h)))*TX.w+Math.min(TX.w-1,Math.max(0,Math.floor(tu*TX.w))))*4;tr=LIN[TX.d[ti]];tg=LIN[TX.d[ti+1]];tb=LIN[TX.d[ti+2]]}
+            if(TX.rep){tu-=Math.floor(tu);tv-=Math.floor(tv)}var ti=(Math.min(TX.h-1,Math.max(0,Math.floor(tv*TX.h)))*TX.w+Math.min(TX.w-1,Math.max(0,Math.floor(tu*TX.w))))*4;if(TX.corte&&TX.d[ti+3]<TX.corte)continue;tr=LIN[TX.d[ti]];tg=LIN[TX.d[ti+1]];tb=LIN[TX.d[ti+2]]}
+          if(m.a===1)Z[k]=d;/* depois do recorte: pixel transparente do decalque não tampa o que está atrás */
           var tt=[tr,tg,tb];
           for(var h=0;h<3;h++){var cor=(u*C[a*3+h]+v*C[b*3+h]+s*C[c*3+h])*tt[h];buf[k*3+h]=buf[k*3+h]*(1-m.a)+Math.min(1,cor)*m.a}
         }
