@@ -2222,16 +2222,14 @@ $('p_gpt').addEventListener('dragover',function(e){e.preventDefault()});
 $('p_gpt').addEventListener('drop',function(e){e.preventDefault();addImgs(e.dataTransfer.files,!!e.target.closest('#gFixBox'))});
 
 /* ---------- exemplo inicial ---------- */
-var EX={nome:'exemplo_bateria',partes:[
- {nome:'base',tipo:'caixa',tamanho:[.9,.12,.9],pos:[0,.06,0],material:'grafite',chanfro:.012},
- {nome:'corpo',tipo:'caixa',tamanho:[.8,.7,.7],pos:[0,.47,0],material:'osso',chanfro:.03,borda:'redonda'},
- {nome:'faixa_baixa',tipo:'caixa',tamanho:[.82,.05,.72],pos:[0,.17,0],material:'laranja',chanfro:.01},
- {nome:'faixa_alta',tipo:'caixa',tamanho:[.82,.05,.72],pos:[0,.76,0],material:'laranja',chanfro:.01},
- {nome:'coluna_escura',tipo:'caixa',tamanho:[.28,.9,.12],pos:[-.2,.57,.3],material:'grafite',chanfro:.015},
- {nome:'tela',tipo:'tela',tamanho:[.2,.14,.012],pos:[-.2,.78,.366]},
- {nome:'led',tipo:'led',tamanho:[.012],pos:[-.2,.62,.366],material:'led_verde',repetir:{n:4,passo:[0,-.04,0]}},
- {nome:'ventoinha_grade',tipo:'grade',tamanho:[.3,.3,.02,6],pos:[.2,.5,.356],material:'metal'},
- {nome:'parafuso',tipo:'cilindro',tamanho:[.012,.01],pos:[.34,.74,.354],rot:[90,0,0],material:'metal',lados:8,repetir:{n:2,passo:[0,-.5,0]}}
+/* O robô da logo (docs/logo.spec.json) */
+var EX={nome:"robo_bigorna",materiais:{"claro":{"base":"osso","rugosidade":0.45},"esmalte":{"base":"laranja","cor":"#f26a1b","rugosidade":0.35},"olho":{"base":"lava","cor":"#ffb347","emissivo":"#ff9a2e","intensidade_emissiva":2}},partes:[
+ {"nome":"pescoco","tipo":"cilindro","tamanho":[0.2,0.12],"lados":24,"pos":[0,0.06,0],"material":"grafite"},
+ {"nome":"cabeca","tipo":"caixa","tamanho":[0.82,0.62,0.6],"chanfro":0.075,"pos":[0,0.41,0],"material":"claro"},
+ {"nome":"orelha","tipo":"cilindro","tamanho":[0.13,0.1],"lados":24,"rot":[0,0,90],"pos":[0.45,0.41,0],"material":"esmalte","espelhar":"x"},
+ {"nome":"visor","tipo":"caixa","tamanho":[0.62,0.4,0.05],"chanfro":0.02,"pos":[0,0.41,0.295],"material":"preto"},
+ {"nome":"olho","tipo":"caixa","tamanho":[0.095,0.17,0.02],"chanfro":0.008,"pos":[0.135,0.42,0.322],"material":"olho","espelhar":"x"},
+ {"nome":"martelo","tipo":"grupo","pos":[0,0.7,0],"rot":[0,0,-14],"partes":[{"nome":"anel","tipo":"cilindro","tamanho":[0.09,0.06],"lados":20,"pos":[0,0.02,0],"material":"grafite"},{"nome":"cabo","tipo":"cilindro","tamanho":[0.045,0.26],"lados":16,"pos":[0,0.15,0],"material":"madeira"},{"nome":"marreta","tipo":"caixa","tamanho":[0.46,0.23,0.23],"chanfro":0.03,"pos":[0,0.36,0],"material":"esmalte"},{"nome":"ponta","tipo":"caixa","tamanho":[0.05,0.19,0.19],"chanfro":0.012,"pos":[0.245,0.36,0],"material":"aco","espelhar":"x"}]}
 ]};
 
 /* ---------- Claude e downloads ---------- */
@@ -2265,7 +2263,7 @@ if(SITE){
   });
 }
 if(last){applySpec(last,{fit:true});log('Continuando em '+(last.nome||'modelo')+'.','')}
-else{applySpec(EX,{fit:true,example:true,sheet:true});log('Exemplo carregado: arrasta um .glb seu pro palco pra ver os seus assets.','')}
+else{applySpec(EX,{fit:true,example:true,sheet:true});log('Este é o robô da Bigorna, pra você mexer. Pra criar o seu, usa a aba Gerar ou o botão Novo.','')}
 if(pubId)openPub(pubId);
 (async function(){
   try{S.dl=(await (window.claude&&window.claude.use?window.claude.use('downloads'):null))||null}catch(e){}

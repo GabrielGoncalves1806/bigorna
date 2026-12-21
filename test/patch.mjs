@@ -91,12 +91,12 @@ try {
   console.log('último projeto');
   const volta = async () => { await page.reload({ waitUntil: 'networkidle0' }); return spec() }, n0 = (await lista()).length;
   await page.evaluate(() => localStorage.removeItem('bigorna.ultimo'));
-  is((await volta()).nome === 'exemplo_bateria' && !(await page.$eval('#badgeTag', e => e.hidden)), 'sem nada guardado, abre o exemplo');
+  is((await volta()).nome === 'robo_bigorna' && !(await page.$eval('#badgeTag', e => e.hidden)), 'sem nada guardado, abre o exemplo');
   await apply(raw); await apply('{"mudar":{"funil":{"pos":[0,2.5,0]}}}'); const ult = await spec();
   is(eq(await volta(), ult) && await page.$eval('#badgeTag', e => e.hidden), 'recarregar volta no mesmo projeto, com a última edição');
   is((await lista()).length === n0, 'não cria rascunho sozinho');
   await page.click('#bNew'); is(eq(await volta(), ult), 'clicar em Novo e recarregar não perde o projeto');
-  await page.evaluate(() => localStorage.setItem('bigorna.ultimo', '{quebrado')); is((await volta()).nome === 'exemplo_bateria', 'conteúdo estragado cai no exemplo em vez de travar');
+  await page.evaluate(() => localStorage.setItem('bigorna.ultimo', '{quebrado')); is((await volta()).nome === 'robo_bigorna', 'conteúdo estragado cai no exemplo em vez de travar');
 
   console.log('painel da direita');
   { const larg = s => page.$eval(s, e => Math.round(e.getBoundingClientRect().width)), arrasta = async (s, dx) => { const b = await (await page.$(s)).boundingBox(), x = b.x + b.width / 2; await page.mouse.move(x, 300); await page.mouse.down(); await page.mouse.move(x + dx / 2, 300); await page.mouse.move(x + dx, 300); await page.mouse.up() };
