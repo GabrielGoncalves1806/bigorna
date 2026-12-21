@@ -4,6 +4,8 @@
 var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000'};
 function criar(THREE){
   var srgb=function(v){v=v<0?0:v>1?1:v;return v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055};
+  /* As luzes somam até ~2x a cor: cortar em 1 deixava creme, osso e areia brancos. A curva (ACES, aproximação de Narkowicz) vai no brilho e não em cada canal, pra cor clara não virar cinza */
+  var aces=function(x){return x<=0?0:x*(2.51*x+.03)/(x*(2.43*x+.59)+.14)},tom=function(C,o,r,g,b){var y=.2126*r+.7152*g+.0722*b,f=y>0?aces(y)/y:0;C[o]=r*f;C[o+1]=g*f;C[o+2]=b*f};
   /* Junta as malhas em triângulos no mundo, já com a cor da luz em cada vértice */
   function coleta(root){
     var L=[];root.updateMatrixWorld(true);
@@ -18,7 +20,7 @@ function criar(THREE){
         if(map){var q=Math.min(map.width-1,Math.max(0,Math.floor(g.attributes.uv.getX(i)*map.width)))*4,f=function(c){return Math.pow(map.data[q+c]/255,2.2)};er*=f(0);eg*=f(1);eb*=f(2)}
         var cr=1,cg=1,cb=1,tm=m.map&&m.map.image;
         if(tm){var tq=(Math.min(tm.height-1,Math.floor(g.attributes.uv.getY(i)*tm.height))*tm.width+Math.min(tm.width-1,Math.floor(g.attributes.uv.getX(i)*tm.width)))*4,tf=function(c){return Math.pow(tm.data[tq+c]/255,2.2)};cr=tf(0);cg=tf(1);cb=tf(2)}
-        C[i*3]=cr*m.color.r*k*(l+.95*(.1+.9*h))+er;C[i*3+1]=cg*m.color.g*k*(l+.95*(.12+.88*h))+eg;C[i*3+2]=cb*m.color.b*k*(l+.95*(.16+.84*h))+eb;
+        tom(C,i*3,cr*m.color.r*k*(l+.95*(.1+.9*h))+er,cg*m.color.g*k*(l+.95*(.12+.88*h))+eg,cb*m.color.b*k*(l+.95*(.16+.84*h))+eb);
       }
       L.push({P:P,C:C,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
     });

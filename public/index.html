@@ -477,9 +477,11 @@ var S={spec:null,kind:null,curName:'',curObj:null,refs:{frente:null,lado:null,to
 
 /* ---------- cena ---------- */
 var stage=$('stage');
-var renderer=new THREE.WebGLRenderer({antialias:true});
+/* Mesma curva das vistas do MCP (motor/vistas.js): ACES no brilho, não em cada canal, pra creme e osso não estourarem em branco nem virarem cinza */
+THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }','vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float y = dot( color, vec3( .2126, .7152, .0722 ) ); return y > 0. ? color * ( y * ( 2.51 * y + .03 ) / ( y * ( 2.43 * y + .59 ) + .14 ) / y ) : color; }');
+function tomDeLuz(r){r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.CustomToneMapping;return r}
+var renderer=tomDeLuz(new THREE.WebGLRenderer({antialias:true}));
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-renderer.outputEncoding=THREE.sRGBEncoding;
 stage.appendChild(renderer.domElement);
 var scene=new THREE.Scene();
 var cam=new THREE.PerspectiveCamera(35,1,.01,200);
@@ -620,8 +622,8 @@ function togglePlay(){if(S.play){stopAnim();syncGizmo();drawSelBox()}else playAn
 var off=null;
 function offRenderer(){
   if(off)return off;
-  off=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-  off.setPixelRatio(1);off.setSize(512,512);off.outputEncoding=THREE.sRGBEncoding;off.estudio=studioEnv(off);
+  off=tomDeLuz(new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}));
+  off.setPixelRatio(1);off.setSize(512,512);off.estudio=studioEnv(off);
   return off;
 }
 async function makeSheet(){
