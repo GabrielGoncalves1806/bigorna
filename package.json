@@ -5,11 +5,14 @@
   "scripts": {
     "start": "next dev -p 5180",
     "build": "next build",
+    "publicar": "node --env-file-if-exists=.env.local scripts/publicar.mjs",
     "test": "node test/guia.mjs && node test/motor.mjs && node test/operadores.mjs && node test/booleana.mjs && node test/textura.mjs && node test/relevo.mjs && node test/arranhoes.mjs && node test/sombra.mjs && node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/png.mjs && node test/desenho.mjs && node test/gpt.mjs && node test/pasta.mjs && node test/export.mjs && node test/export.mjs --stub && npm run test:mcp",
     "test:mcp": "next build && node test/mcp.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "puppeteer-core": "^26.3.0",
     "typescript": "^5.9.3"
@@ -19,6 +22,7 @@
     "manifold-3d": "4.0.0",
     "mcp-handler": "^2.6.0",
     "next": "^16.5.3",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "0.128.0",

@@ -2,7 +2,7 @@
 
 Modelagem 3D por blocos, feita pra IA. Em vez de escrever Python pro Blender às cegas, a IA devolve uma **spec JSON** com peças de um kit fechado, **vê o resultado** em 4 vistas, corrige só o que ficou ruim e exporta em GLB, FBX ou STL.
 
-Dá pra usar de dois jeitos, com o mesmo motor: pela **interface web** ou como **servidor MCP**.
+Dá pra usar de dois jeitos, com o mesmo motor: pela **interface web** ou como **servidor MCP**. O que ficar bom vai pra **galeria**, na home do site.
 
 ![Interface da Bigorna com um pulverizador industrial](docs/interface.png)
 
@@ -18,14 +18,14 @@ As specs dessas imagens estão em [`exemplos/`](exemplos).
 
 ```bash
 npm install
-npm start        # http://localhost:5180
+npm start        # http://localhost:5180 (o editor fica em /editor)
 ```
 
-Só a interface também abre sem instalar nada: dois cliques em `public/index.html`. Precisa de internet, porque o three.js vem de CDN.
+Só o editor também abre sem instalar nada: dois cliques em `public/index.html`. Precisa de internet, porque o three.js vem de CDN.
 
 ## Servidor MCP
 
-Fica em `/api/mcp` (Streamable HTTP). Não guarda nada: a spec vai e volta em cada chamada.
+Fica em `/api/mcp` (Streamable HTTP). A spec vai e volta em cada chamada; só `publicar_modelo` guarda alguma coisa.
 
 | Ferramenta | O que faz |
 |---|---|
@@ -35,6 +35,8 @@ Fica em `/api/mcp` (Streamable HTTP). Não guarda nada: a spec vai e volta em ca
 | `aplicar_patch` | Aplica só o que muda e devolve a spec corrigida |
 | `renderizar_vistas` | Imagem com FRENTE, LADO, TOPO e 3/4 |
 | `listar_exemplos`, `pegar_exemplo` | Specs prontas de referência |
+| `publicar_modelo` | Guarda a spec no banco e põe na galeria, com capa gerada sozinha |
+| `listar_publicados`, `pegar_publicado` | Modelos da galeria, pra continuar a partir de um deles |
 
 Toda chamada precisa de `Authorization: Bearer <token>`. O token é a variável `BIGORNA_MCP_TOKEN`; sem ela configurada, ninguém entra.
 
@@ -66,11 +68,31 @@ Base64 ocupa a conversa da IA. Pra só gravar o arquivo, `/api/glb` recebe a spe
 curl -f <url>/api/glb -H "Authorization: Bearer <token>" --data-binary @exemplos/sofa.spec.json -o sofa.glb
 ```
 
+## Galeria
+
+Ver é público; publicar pede o `BIGORNA_MCP_TOKEN`. Dá pra publicar pelo botão **Publicar** do editor, pela ferramenta `publicar_modelo` ou uma pasta inteira de specs:
+
+```bash
+npm run publicar -- ~/Documents/Bigorna            # no servidor local
+npm run publicar -- ~/Documents/Bigorna <url>      # no site
+```
+
+Título, categoria e ordem desse comando vêm de `scripts/galeria.json`. O endereço do modelo sai do título, e publicar por cima de outro só com `substituir` (`--substituir` no comando).
+
+Pra tirar um modelo do ar:
+
+```bash
+curl -X DELETE <url>/api/modelos/<id> -H "Authorization: Bearer <token>"
+```
+
+O banco é o Postgres da variável `DATABASE_URL`. Sem ela, o servidor local usa um banco embutido na pasta `.dados/`.
+
 ## Deploy na Vercel
 
 1. **Add New > Project** e importa este repositório. O framework (Next.js) é detectado sozinho.
 2. Em **Environment Variables**, cria `BIGORNA_MCP_TOKEN` com um valor longo e aleatório.
-3. **Deploy**. A interface abre na raiz do site, sem senha, e o MCP fica em `/api/mcp`.
+3. Em **Storage**, cria um Postgres (Neon) e liga no projeto: isso cria a `DATABASE_URL`. Se já tem um banco, cria a variável na mão.
+4. **Deploy**. A home abre na raiz, o editor em `/editor`, os dois sem senha, e o MCP fica em `/api/mcp`.
 
 A resposta de uma função aceita até 4,5 MB. Se o GLB em base64 passar disso, `criar_modelo` avisa e devolve só o resumo. O que fica salvo na interface (rascunhos, itens, chave do GPT) mora no navegador e é separado por endereço: o site publicado não enxerga o que foi salvo abrindo o arquivo local.
 
@@ -121,12 +143,13 @@ O brilho em volta da `lava` é do motor do jogo: no Godot, liga o Glow no WorldE
 ## Organização
 
 ```
-public/index.html          interface
+app/page.tsx               home com a galeria
+public/index.html          editor (/editor)
 public/motor/bigorna.js    spec -> peças -> GLB/FBX, correção e animação (navegador e Node)
 public/motor/guia.js       o que a IA precisa saber
 public/motor/validar.js    problemas da spec
-public/motor/vistas.js     desenha as 4 vistas sem navegador
-lib/  app/api/             servidor MCP
+public/motor/vistas.js     desenha as 4 vistas e a capa sem navegador
+lib/  app/api/             servidor MCP, banco e galeria
 exemplos/  test/
 ```
 

@@ -2,6 +2,7 @@
 (function(raiz,f){if(typeof module==='object'&&module.exports)module.exports=f();else raiz.BigornaVistas=f()})(typeof self!=='undefined'?self:this,function(){
 'use strict';
 var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000',C:'3C404040403C',M:'446C54444444',' ':'000000000000',',':'000000001020','0':'384C54644438','1':'103010101038','2':'38440810207C','5':'7C4078044438','6':'384078444438','7':'7C0408102020','8':'384438444438','9':'3844443C0438'};
+var FUNDO=[.29,.32,.37];
 function criar(THREE){
   var LIN=new Float32Array(256);for(var li=0;li<256;li++)LIN[li]=Math.pow(li/255,2.2);
   var srgb=function(v){v=v<0?0:v>1?1:v;return v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055};
@@ -44,9 +45,9 @@ function criar(THREE){
     });
     return L;
   }
-  function tela(L,mvp,w,cam){
+  function tela(L,mvp,w,cam,fundo){
     var d1=new THREE.Vector3(3,5,4).normalize(),d2=new THREE.Vector3(-4,2,-3).normalize(),olho=cam.position,vd=cam.isOrthographicCamera?cam.getWorldDirection(new THREE.Vector3()).negate():null,cl=[0,0,0];
-    var buf=new Float32Array(w*w*3),Z=new Float32Array(w*w).fill(Infinity);for(var i=0;i<buf.length;i+=3){buf[i]=.29;buf[i+1]=.32;buf[i+2]=.37}
+    var buf=new Float32Array(w*w*3),Z=new Float32Array(w*w).fill(Infinity);for(var i=0;i<buf.length;i+=3){var f0=fundo?fundo(i/3%w/w,(i/3/w|0)/w):FUNDO;buf[i]=f0[0];buf[i+1]=f0[1];buf[i+2]=f0[2]}
     var e=mvp.elements;
     function passa(m){
       var TX=m.T,RV=m.R,n=m.P.length/3,X=new Float32Array(n),Y=new Float32Array(n),D=new Float32Array(n),Q=new Float32Array(n),i,P=m.P,C=m.C;
@@ -126,7 +127,20 @@ function criar(THREE){
     });
     return {largura:W,altura:W,rgba:px,quadro_m:+(half*2).toPrecision(3),regua_m:rg.m};
   }
-  return {folha:folha};
+  /* Capa da galeria: só o 3/4, um pouco mais baixo que o da folha, com o modelo enchendo o quadro e fundo escuro com luz atrás */
+  function capa(root,lado){
+    var W=Math.max(64,Math.min(1024,Math.round(lado||640))),ss=2,box=new THREE.Box3().setFromObject(root);if(box.isEmpty())return null;
+    var c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()),raio=Math.max(s.length()/2,.005),L=coleta(root),dist=raio*4.2;
+    var cam=new THREE.PerspectiveCamera(30,1,dist-raio*1.1,dist+raio*1.1);cam.position.copy(c).add(new THREE.Vector3(.8,.5,1).normalize().multiplyScalar(dist));cam.lookAt(c);cam.updateMatrixWorld(true);cam.updateProjectionMatrix();
+    var mvp=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorld.clone().invert()),v=new THREE.Vector3(),x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    L.forEach(function(m){for(var i=0;i<m.P.length;i+=3){v.set(m.P[i],m.P[i+1],m.P[i+2]).applyMatrix4(mvp);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);y0=Math.min(y0,v.y);y1=Math.max(y1,v.y)}});
+    var z=1.64/Math.max(x1-x0,y1-y0,1e-6);/* recorta a imagem em volta do que aparece, com 9% de folga de cada lado */
+    mvp.premultiply(new THREE.Matrix4().set(z,0,0,-z*(x0+x1)/2,0,z,0,-z*(y0+y1)/2,0,0,1,0,0,0,0,1));
+    var b=tela(L,mvp,W*ss,cam,function(x,y){var d=Math.min(1,Math.hypot(x-.5,y-.46)/.72),k=(1-d)*(1-d);return [.012+.075*k,.0125+.078*k,.015+.088*k]}),px=new Uint8Array(W*W*4).fill(255),r=W*ss*3;
+    for(var y=0;y<W;y++)for(var x=0;x<W;x++)for(var h=0;h<3;h++){var q=(y*ss*W*ss+x*ss)*3+h;px[(y*W+x)*4+h]=srgb((b[q]+b[q+3]+b[q+r]+b[q+r+3])/4)*255}
+    return {largura:W,altura:W,rgba:px};
+  }
+  return {folha:folha,capa:capa};
 }
 return {criar:criar};
 });

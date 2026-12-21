@@ -9,3 +9,5 @@ next-env.d.ts
 .DS_Store
 # recriado pelo next dev
 AGENTS.md
+# banco local
+.dados/

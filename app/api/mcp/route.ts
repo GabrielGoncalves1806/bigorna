@@ -1,7 +1,10 @@
 import { createMcpHandler } from 'mcp-handler';
 import { z } from 'zod';
 import { comToken } from '../../../lib/auth';
+import { listar, pegar, SemBanco } from '../../../lib/banco';
 import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, recursos, textoDaSpec } from '../../../lib/bigorna';
+import { CATEGORIAS } from '../../../lib/categorias';
+import { publicar } from '../../../lib/galeria';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -13,7 +16,7 @@ const spec = z.union([z.record(z.string(), z.any()), z.string()]).describe('Spec
 /** A spec vem em {"spec": ...}; quem manda a spec solta (com "partes" na raiz) também é atendido, em vez de levar um "Invalid input" sem explicação. */
 const daSpec = (a: any) => {
   if (a.spec !== undefined) return a.spec;
-  if (a.partes !== undefined) { const { tamanho, incluir_glb, foco, patch, ...s } = a; return s; }
+  if (a.partes !== undefined) { const { tamanho, incluir_glb, foco, patch, titulo, categoria, substituir, ...s } = a; return s; }
   throw new ErroDeSpec('Faltou a spec. Mande os argumentos como {"spec": {"nome": "...", "partes": [...]}}; a ferramenta guia mostra o formato da spec.');
 };
 const texto = (t: unknown) => ({ type: 'text' as const, text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) });
@@ -23,7 +26,7 @@ async function tentar(fn: () => any) {
   try {
     return await fn();
   } catch (e) {
-    if (!(e instanceof ErroDeSpec)) console.error(e);
+    if (!(e instanceof ErroDeSpec || e instanceof SemBanco)) console.error(e);
     return { isError: true, content: [texto(e instanceof Error ? e.message : String(e))] };
   }
 }
@@ -107,6 +110,36 @@ const handler = createMcpHandler(
       const l = exemplos(), e = l.find((x) => x.nome === a.nome);
       if (!e) throw new ErroDeSpec(`Não existe o exemplo "${a.nome}". Tem: ${l.map((x) => x.nome).join(', ')}.`);
       return { content: [texto(e.texto)] };
+    }));
+
+    server.registerTool('publicar_modelo', {
+      title: 'Publicar na galeria',
+      description: 'Guarda a spec no banco e põe o modelo na galeria pública do site, com capa gerada sozinha. Publique só quando a pessoa pedir, e depois de conferir em renderizar_vistas.',
+      inputSchema: z.object({
+        spec: spec.optional(),
+        titulo: z.string().max(80).optional().describe('nome que aparece na galeria, como "Baú de madeira"; sem ele, usa o nome da spec'),
+        categoria: z.enum(CATEGORIAS).default('Objetos'),
+        substituir: z.boolean().default(false).describe('true troca o modelo já publicado com o mesmo título'),
+      }).loose(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    }, async (a) => tentar(async () => ({ content: [texto(await publicar({ spec: daSpec(a), titulo: a.titulo, categoria: a.categoria, substituir: a.substituir }))] })));
+
+    server.registerTool('listar_publicados', {
+      title: 'Listar publicados',
+      description: 'Modelos da galeria: id, título, categoria, triângulos e se tem animação.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    }, async () => tentar(async () => ({ content: [texto((await listar()).map(({ versao, ...m }) => m))] })));
+
+    server.registerTool('pegar_publicado', {
+      title: 'Pegar publicado',
+      description: 'Devolve a spec completa de um modelo da galeria, pra continuar a partir dela.',
+      inputSchema: z.object({ id: z.string().describe('id que veio em listar_publicados') }),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(async () => {
+      const m = await pegar(a.id);
+      if (!m) throw new ErroDeSpec(`Não existe modelo publicado com o id "${a.id}". Veja os ids em listar_publicados.`);
+      return { content: [texto(textoDaSpec(JSON.parse(m.spec)))] };
     }));
   },
   { serverInfo: { name: 'bigorna', version: '0.2.0' } },

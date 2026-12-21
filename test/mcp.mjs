@@ -1,13 +1,16 @@
 // Servidor MCP de verdade (next start), chamado como um cliente chama. Precisa do build: npm run test:mcp
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..'), TOKEN = 'token-so-deste-teste';
 let fails = 0; const is = (c, m, x) => { if (!c) fails++; console.log((c ? '  ok    ' : '  FALHA ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x)?.slice(0, 400))) };
 const porta = await new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)) }) });
-const sobe = (env, p) => new Promise((ok, no) => { const f = spawn(process.execPath, [resolve(raiz, 'node_modules/next/dist/bin/next'), 'start', '-p', p, '-H', '127.0.0.1'], { cwd: raiz, env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...env } }); let t = ''; const v = d => { t += d; if (/Ready/.test(t)) ok(f) }; f.stdout.on('data', v); f.stderr.on('data', v); f.on('exit', c => no(new Error('servidor caiu ' + c + t))) });
+const dados = mkdtempSync(join(tmpdir(), 'bigorna-teste-'));// banco só deste teste: DATABASE_URL vazia ganha do .env.local
+const sobe = (env, p) => new Promise((ok, no) => { const f = spawn(process.execPath, [resolve(raiz, 'node_modules/next/dist/bin/next'), 'start', '-p', p, '-H', '127.0.0.1'], { cwd: raiz, env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', DATABASE_URL: '', BIGORNA_DADOS: dados, ...env } }); let t = ''; const v = d => { t += d; if (/Ready/.test(t)) ok(f) }; f.stdout.on('data', v); f.stderr.on('data', v); f.on('exit', c => no(new Error('servidor caiu ' + c + t))) });
 const base = `http://127.0.0.1:${porta}`, srv = await sobe({ BIGORNA_MCP_TOKEN: TOKEN }, porta); srv.removeAllListeners('exit');
 try {
   let id = 0; const bruto = (method, params, tok = TOKEN) => fetch(base + '/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
@@ -20,7 +23,7 @@ try {
 
   console.log('ferramentas');
   const ini = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'teste', version: '1' } }); is(ini.serverInfo.name === 'bigorna', 'inicializa');
-  const l = (await rpc('tools/list', {})).tools.map(t => t.name).sort(); is(l.join() === 'aplicar_patch,criar_modelo,guia,listar_exemplos,pegar_exemplo,renderizar_vistas,validar_spec', 'lista as 7', l);
+  const l = (await rpc('tools/list', {})).tools.map(t => t.name).sort(); is(l.join() === 'aplicar_patch,criar_modelo,guia,listar_exemplos,listar_publicados,pegar_exemplo,pegar_publicado,publicar_modelo,renderizar_vistas,validar_spec', 'lista as 10', l);
   is(/"almofada"/.test(txt(await usa('guia'))) && /REGRAS/.test(txt(await usa('guia'))), 'guia traz KIT e RULES com almofada');
   const ex = JSON.parse(txt(await usa('listar_exemplos'))); is(ex.some(e => e.nome === 'sofa') && ex.length >= 7, 'lista exemplos', ex); is(ex.find(e => e.nome === 'lampiao').usa.includes('cortar') && ex.find(e => e.nome === 'mimico').usa.join().includes('animacoes') && !ex.find(e => e.nome === 'sofa').usa.includes('cortar'), 'e diz o que cada um ensina', ex.map(e => [e.nome, e.usa]));
   const sofa = JSON.parse(txt(await usa('pegar_exemplo', { nome: 'sofa' }))); is(sofa.partes.some(p => p.tipo === 'almofada'), 'pega exemplo');
@@ -55,11 +58,38 @@ try {
   }
   const f = await fetch(base + '/api/glb', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(sofa) }); is(f.ok && Buffer.from(await f.arrayBuffer()).equals(b), '/api/glb entrega o mesmo arquivo, em binário');
 
+  console.log('galeria');
+  const api = (c, o = {}, tok = TOKEN) => fetch(base + '/api/modelos' + c, { ...o, headers: tok ? { Authorization: 'Bearer ' + tok } : {} }), home = async () => (await fetch(base + '/')).text();
+  is(/Nada publicado ainda/.test(await home()), 'a home abre com a galeria vazia');
+  is((await api('', { method: 'POST', body: '{}' }, null)).status === 401 && (await api('/sofa', { method: 'DELETE' }, 'errado')).status === 401, 'publicar e apagar pedem token');
+  const pu = JSON.parse(txt(await usa('publicar_modelo', { spec: sofa, titulo: 'Sofá de teste', categoria: 'Móveis' }))); is(pu.id === 'sofa_de_teste' && pu.triangulos === r.resumo.triangulos && !pu.animado, 'publicar_modelo guarda', pu);
+  const de = await usa('publicar_modelo', { spec: sofa, titulo: 'Sofá de teste' }); is(de.isError && /Já existe/.test(txt(de)) && (await api('', { method: 'POST', body: JSON.stringify({ spec: sofa, titulo: 'Sofá de teste' }) })).status === 409, 'mesmo título não apaga o que já está lá', txt(de));
+  is(JSON.stringify(JSON.parse(txt(await usa('pegar_publicado', { id: pu.id })))) === JSON.stringify(sofa), 'pegar_publicado devolve a spec igual, na mesma ordem');
+  is((await usa('pegar_publicado', { id: 'nada' })).isError && (await api('/nada', {}, null)).status === 404 && (await api('/nada/capa', {}, null)).status === 404, 'id que não existe é erro legível');
+  const tr = JSON.parse(txt(await usa('publicar_modelo', { spec: nova, titulo: 'Sofá de teste', categoria: 'Móveis', substituir: true }))); is(tr.id === pu.id && tr.versao !== pu.versao && JSON.parse(txt(await usa('listar_publicados'))).length === 1, 'substituir troca sem duplicar', tr);
+  is((await api('', { method: 'POST', body: JSON.stringify({ spec: sofa, titulo: 'x', categoria: 'Nada' }) })).status === 400 && (await api('', { method: 'POST', body: 'lixo' })).status === 400, 'categoria errada e corpo quebrado dão 400');
+  const cp = await api('/sofa_de_teste/capa', {}, null), cb = Buffer.from(await cp.arrayBuffer()); is(cp.headers.get('content-type') === 'image/png' && cb.subarray(1, 4).toString() === 'PNG' && cb.readUInt32BE(16) === 640, 'a capa é um PNG de 640, sem token');
+  is(/Sofá de teste/.test(await home()), 'o publicado aparece na home');
+  const nav = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal'] });
+  try {
+    const g = await nav.newPage(); g.on('pageerror', e => is(false, 'erro na página: ' + e.message));
+    const ultimo = () => g.evaluate(() => localStorage.getItem('bigorna.ultimo')), meu = JSON.stringify({ nome: 'meu_projeto', partes: [{ nome: 'a', tipo: 'caixa', pos: [0, .5, 0] }] });
+    await g.goto(base + '/editor'); await g.evaluate(m => localStorage.setItem('bigorna.ultimo', m), meu);
+    await g.goto(base + '/'); await g.click('.grade a'); await g.waitForFunction(() => /aberto da galeria/.test(document.body.textContent));
+    is(g.url().endsWith('/editor?modelo=sofa_de_teste') && await ultimo() === meu, 'o card abre no editor sem tomar o lugar do projeto aberto');
+    await g.click('#bPub'); await g.type('#pTok', 'errado'); await g.click('#pGo'); await g.waitForFunction(() => /Token ausente ou errado/.test(document.querySelector('#pMsg').textContent)); is(true, 'token errado aparece na janela');
+    await g.$eval('#pTok', (e, t) => { e.value = t }, TOKEN); await g.click('#pGo'); await g.waitForFunction(() => document.querySelector('#pGo').textContent === 'Substituir'); is(true, 'título repetido pede pra confirmar');
+    await g.click('#pGo'); await g.waitForFunction(() => !document.querySelector('#pDlg').open); is((await (await api('', {}, null)).json())[0].versao !== tr.versao, 'e o botão Publicar do editor troca o modelo');
+    await g.click('#bUndo'); is(JSON.parse(await ultimo()).nome === 'meu_projeto' && !g.url().includes('modelo='), 'desfazer volta pro projeto que estava aberto');
+  } finally { await nav.close() }
+  is((await api('/sofa_de_teste', { method: 'DELETE' })).ok && /Nada publicado ainda/.test(await home()), 'apagar tira da home');
+
   console.log('interface');
-  const h = await (await fetch(base + '/')).text(); is(h.includes('<title>Bigorna</title>') && (await Promise.all(['bigorna', 'guia'].map(n => fetch(`${base}/motor/${n}.js`)))).every(q => q.ok), 'a raiz do site abre a ferramenta, sem pedir token');
+  const h = await (await fetch(base + '/editor')).text(); is(h.includes('<title>Bigorna</title>') && (await Promise.all(['bigorna', 'guia'].map(n => fetch(`${base}/motor/${n}.js`)))).every(q => q.ok), '/editor abre a ferramenta, sem pedir token');
   is(JSON.stringify(JSON.parse(readFileSync(resolve(raiz, '.next/server/app/api/mcp/route.js.nft.json'), 'utf8')).files).includes('exemplos/sofa.spec.json'), 'os exemplos vão junto no deploy');
-  for (const r of ['mcp', 'glb']) is(/manifold\.wasm/.test(readFileSync(resolve(raiz, `.next/server/app/api/${r}/route.js.nft.json`), 'utf8')), `o .wasm dos cortes vai junto em /api/${r}`);
+  for (const r of ['mcp', 'glb', 'modelos']) is(/manifold\.wasm/.test(readFileSync(resolve(raiz, `.next/server/app/api/${r}/route.js.nft.json`), 'utf8')), `o .wasm dos cortes vai junto em /api/${r}`);
 } finally { srv.kill() }
 const p2 = porta + 1 > 65535 ? porta - 1 : porta + 1, s2 = await sobe({ BIGORNA_MCP_TOKEN: '' }, p2); s2.removeAllListeners('exit');
 try { const r = await fetch(`http://127.0.0.1:${p2}/api/mcp`, { method: 'POST', headers: { Authorization: 'Bearer ' } }); is(r.status === 401, 'sem a variável configurada, ninguém entra', r.status) } finally { s2.kill() }
+rmSync(dados, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

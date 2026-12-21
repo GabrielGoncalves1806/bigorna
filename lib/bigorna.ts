@@ -54,6 +54,11 @@ export function montar(spec: Spec) {
     resumo: V.resumo(spec, r.root),
     problemas: () => V.validar(spec, r.root, avisos) as { nivel: 'erro' | 'aviso'; texto: string; peca?: string }[],
     glb: () => M.toGlb(r.root, clips.map((c: any) => c.clip).filter((c: any) => c.tracks.length)) as Uint8Array,
+    capa: (lado = 640) => {
+      const c = Vistas.criar(THREE).capa(r.root, lado);
+      if (!c) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que mostrar.');
+      return M.pngBytes(c.largura, c.altura, c.rgba, (b: Uint8Array) => deflateSync(b)) as Uint8Array;
+    },
     vistas: (lado?: number, foco?: string) => {
       const f = Vistas.criar(THREE).folha(r.root, lado, foco ? { caixa: caixaDe(M, spec, r.root, foco) } : undefined);
       if (!f) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que mostrar.');
