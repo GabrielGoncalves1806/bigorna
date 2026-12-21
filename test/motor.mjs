@@ -98,6 +98,11 @@ is(tem(valida({ partes: [cx('a', [0, .2, 0]), { nome: 'b', tipo: 'esfera', taman
 is(tem(valida({ partes: [{ nome: 'a', tipo: 'inventado' }] }), /não conheço o tipo/, 'erro') && tem(valida({ partes: [{ nome: 'a', tipo: 'caixa', material: 'kriptonita' }] }), /"kriptonita" não existe/, 'erro'), 'tipo e material desconhecidos são erro');
 is(tem(valida({ partes: [cx('a', [0, 100, 0], { tamanho: [200, 200, 200] })] }), /200 m/, 'erro') && tem(valida({ partes: [cx('a', [0, .2, 0], { escala: 500 })] }), /Escala 500/, 'erro', 'a'), 'escala absurda é erro');
 
+{ const tam = s => { const m = monta(s), b = new T.Box3().setFromObject(m.root); return b.getSize(new T.Vector3()) };
+  const deitada = tam({ partes: [{ nome: 'cordao', tipo: 'cinta', tamanho: [.02, .002], virada: [0, 0, 1], pontos: [[0, 0, 0], [-.1, .3, 0], [0, .5, 0], [.1, .3, 0], [0, 0, 0]] }] });
+  const cinto = tam({ partes: [{ nome: 'cinto', tipo: 'cinta', tamanho: [.04, .005], fechada: true, pontos: [[.2, 0, 0], [0, 0, .15], [-.2, 0, 0], [0, 0, -.15]] }] });
+  is(Math.abs(deitada.z - .002) < 3e-4 && Math.abs(cinto.y - .04) < 1e-3, 'cinta: com virada fica deitada, sem virada abraça como cinto', [deitada, cinto]) }
+
 console.log('vistas');
 {
   const cor = (f, x, y) => [...f.rgba.slice((y * f.largura + x) * 4, (y * f.largura + x) * 4 + 3)], m = monta({ partes: [cx('vermelha', [.3, .2, 0], { material: '#ff0000' }), cx('azul', [-.3, .2, 0], { material: '#0000ff' }), { nome: 'pino', tipo: 'caixa', tamanho: [.1, .1, .3], pos: [0, .2, .3], material: '#00ff00' }] }), f = Vistas.criar(T).folha(m.root, 512);

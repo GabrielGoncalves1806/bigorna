@@ -360,6 +360,35 @@ function curveGeo(p,r,lados){
     var x=t*(a.length-1),i=Math.min(a.length-2,Math.floor(x));return num(a[i],r)+(num(a[i+1],r)-num(a[i],r))*(x-i);
   },Math.max(5,Math.min(12,lados)),{});
 }
+/* Fita de seção retangular (largura w, espessura e) ao longo dos pontos: alça, cinto, cordão de crachá.
+   Sem "virada" a largura fica perpendicular ao plano dos pontos (a fita abraça, como cinto); com "virada":[x,y,z] a face larga aponta pra lá (fita deitada). */
+function strapGeo(p,w,e){
+  var pts=P3(p.pontos,'cinta'),fecha=!!p.fechada&&pts.length>2,curve=new THREE.CatmullRomCurve3(pts,fecha,'centripetal'),seg=Math.min(400,Math.max(16,pts.length*10)),
+    vir=Array.isArray(p.virada)?vec3(p.virada,[0,0,1]).normalize():null,pl=new THREE.Vector3(),fr=null;
+  if(!vir){for(var i=0;i<pts.length;i++){var a=pts[i],b=pts[(i+1)%pts.length];pl.x+=(a.y-b.y)*(a.z+b.z);pl.y+=(a.z-b.z)*(a.x+b.x);pl.z+=(a.x-b.x)*(a.y+b.y)}
+    if(pl.length()<1e-9)fr=curve.computeFrenetFrames(seg,fecha);else pl.normalize()}
+  var C=[],W=[],N=[],last=null;
+  for(var k=0;k<=seg;k++){
+    var t=k/seg,c=curve.getPointAt(t),T=curve.getTangentAt(t).normalize(),wd,nd;
+    if(vir){nd=vir.clone().addScaledVector(T,-vir.dot(T));if(nd.length()<1e-6)nd=last?last.n.clone():new THREE.Vector3().crossVectors(T,new THREE.Vector3(0,1,0));nd.normalize();wd=new THREE.Vector3().crossVectors(T,nd).normalize()}
+    else if(fr){wd=fr.binormals[k].clone();nd=fr.normals[k].clone()}
+    else{wd=pl.clone().addScaledVector(T,-pl.dot(T));if(wd.length()<1e-6)wd=last?last.w.clone():new THREE.Vector3(0,1,0);wd.normalize();nd=new THREE.Vector3().crossVectors(wd,T).normalize()}
+    last={w:wd,n:nd};C.push(c);W.push(wd.multiplyScalar(w/2));N.push(nd.multiplyScalar(e/2));
+  }
+  /* 4 faces com vértices próprios: quina viva na borda da fita, liso no comprimento */
+  var cant=[[1,1],[-1,1],[-1,-1],[1,-1]],out=[];
+  for(var f=0;f<4;f++){
+    var q0=cant[f],q1=cant[(f+1)%4],V=[],I=[];
+    for(k=0;k<=seg;k++)[q0,q1].forEach(function(q){var v=C[k].clone().addScaledVector(W[k],q[0]).addScaledVector(N[k],q[1]);V.push(v.x,v.y,v.z)});
+    for(k=0;k<seg;k++){var o=k*2;I.push(o,o+2,o+1,o+1,o+2,o+3)}
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(I);g.computeVertexNormals();out.push(g);
+  }
+  if(!fecha)[0,seg].forEach(function(k){
+    var V=[];cant.forEach(function(q){var v=C[k].clone().addScaledVector(W[k],q[0]).addScaledVector(N[k],q[1]);V.push(v.x,v.y,v.z)});
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(k?[0,1,2,0,2,3]:[0,2,1,0,3,2]);g.computeVertexNormals();out.push(g);
+  });
+  return mergeGeos(out);
+}
 function rockGeo(rx,ry,rz,seed,irr,smooth){
   var g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,R=rng(seed),ph=[R()*6,R()*6,R()*6,R()*6];
   for(var i=0;i<p.count;i++){
@@ -713,6 +742,7 @@ function makePart(t,dim,lados,ch,mk,soft,seed,p){
     case 'organico':return new THREE.Mesh(organicBlobGeo(dim(0,.2),dim(1,.2),dim(2,.2),seed||11,lados,p.facetado===true),getMat(mk));
     case 'massa':return new THREE.Mesh(massaGeo(p),getMat(mk));
     case 'curva':return new THREE.Mesh(curveGeo(p,dim(0,.025),lados),getMat(mk));
+    case 'cinta':return new THREE.Mesh(strapGeo(p,dim(0,.02),dim(1,.002)),getMat(mk));
     case 'tronco':return new THREE.Mesh(trunkGeo(p,dim(0,.06),lados,dim(1,.72),seed||5),getMat(mk));
     case 'folhas':return new THREE.Mesh(leafClusterGeo(dim(0,.12),dim(1,.3),dim(2,6),seed||3,rad(num(p.inclinacao,55)),num(p.curvatura,.4)),getMat(mk));
     case 'rocha':return new THREE.Mesh(rockGeo(dim(0,.3),dim(1,.2),dim(2,.3),seed||9,Math.max(0,Math.min(1,num(p.irregular,.5))),p.borda==='redonda'),getMat(mk));
@@ -762,7 +792,7 @@ function makeExtrusion(p,mk,lados){
 }
 /* Hierarquia: tipo "grupo" tem "partes" (filhos) e transformação própria (pos/rot/escala); filhos usam coordenadas locais do grupo.
    Todo nó leva userData.idx = índice da peça de nível raiz, então clicar em qualquer filho seleciona o grupo inteiro. */
-var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha grade tela led vidro extrusao'.split(' ');
+var MAXNOS=600,MAXPROF=6,TIPOS='caixa cilindro cone esfera toro folhagem organico massa curva cinta tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha grade tela led vidro extrusao'.split(' ');
 function buildList(list,parent,ctx,top,base){
   (Array.isArray(list)?list:[]).forEach(function(p,k){
     var idx=ctx.n++,ti=top==null?k:top,pth=(base||[]).concat(k);
