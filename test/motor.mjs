@@ -107,6 +107,14 @@ is(tem(valida({ partes: [cx('a', [0, 100, 0], { tamanho: [200, 200, 200] })] }),
   const viva = ct({}), redonda = ct({ arredondar: .005 }), mista = ct({ arredondar: [0, 0, .005, .005] }), exagero = ct({ arredondar: 1 });
   is(redonda.t > mista.t && mista.t > viva.t && Math.abs(redonda.x - .06) < 1e-6 && Math.abs(exagero.x - .06) < 1e-6, 'contorno arredonda as quinas (todas, por ponto, e raio grande demais não estoura)', [viva, mista, redonda, exagero]) }
 
+{ const m = monta({ partes: [{ nome: 'caixote', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [0, .2, 0], material: 'madeira', manchas: { forca: .45, tamanho: .08 } }, { nome: 'limpo', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [.5, .2, 0], material: 'madeira' }] });
+  const ms = {}; m.root.traverse(o => { if (o.isMesh) ms[o.material.map ? 'com' : 'sem'] = o });
+  const j = JSON.parse(new TextDecoder().decode(m.M.toGlb(m.root, []).subarray(20, 20 + new DataView(m.M.toGlb(m.root, []).buffer).getUint32(12, true))));
+  is(ms.com && ms.sem && ms.com.material.map.wrapS === T.RepeatWrapping && ms.com.geometry.attributes.uv && j.textures?.length === 1 && j.samplers[j.textures[0].sampler].wrapS === 10497, 'manchas: textura que repete na peça e no GLB, e só onde pediu', j.samplers);
+  const f = Vistas.criar(T).folha(m.root, 512), lum = (x, y) => { const o = (y * 512 + x) * 4; return f.rgba[o] + f.rgba[o + 1] + f.rgba[o + 2] }, faixa = x0 => { const l = []; for (let x = x0; x < x0 + 30; x++) l.push(lum(x, 128)); return Math.max(...l) - Math.min(...l) };
+  const cx0 = Math.round(128 - .25 * 256 / f.quadro_m) - 15, cx1 = Math.round(128 + .25 * 256 / f.quadro_m) - 15;
+  is(faixa(cx0) > 3 * Math.max(1, faixa(cx1)), 'vistas mostram as manchas (lidas por pixel), e a caixa limpa continua lisa', [faixa(cx0), faixa(cx1)]) }
+
 console.log('vistas');
 {
   const cor = (f, x, y) => [...f.rgba.slice((y * f.largura + x) * 4, (y * f.largura + x) * 4 + 3)], m = monta({ partes: [cx('vermelha', [.3, .2, 0], { material: '#ff0000' }), cx('azul', [-.3, .2, 0], { material: '#0000ff' }), { nome: 'pino', tipo: 'caixa', tamanho: [.1, .1, .3], pos: [0, .2, .3], material: '#00ff00' }] }), f = Vistas.criar(T).folha(m.root, 512);

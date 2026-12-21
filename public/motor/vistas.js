@@ -3,6 +3,7 @@
 'use strict';
 var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000',C:'3C404040403C',M:'446C54444444',' ':'000000000000',',':'000000001020','0':'384C54644438','1':'103010101038','2':'38440810207C','5':'7C4078044438','6':'384078444438','7':'7C0408102020','8':'384438444438','9':'3844443C0438'};
 function criar(THREE){
+  var LIN=new Float32Array(256);for(var li=0;li<256;li++)LIN[li]=Math.pow(li/255,2.2);
   var srgb=function(v){v=v<0?0:v>1?1:v;return v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055};
   /* As luzes somam até ~2x a cor: cortar em 1 deixava creme, osso e areia brancos. A curva (ACES, aproximação de Narkowicz) vai no brilho e não em cada canal, pra cor clara não virar cinza */
   var aces=function(x){return x<=0?0:x*(2.51*x+.03)/(x*(2.43*x+.59)+.14)},tom=function(C,o,r,g,b){var y=.2126*r+.7152*g+.0722*b,f=y>0?aces(y)/y:0;C[o]=r*f;C[o+1]=g*f;C[o+2]=b*f};
@@ -18,11 +19,11 @@ function criar(THREE){
         v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();
         var h=v.y*.5+.5,l=1.1*Math.max(0,v.dot(d1))+.35*Math.max(0,v.dot(d2)),er=e.r*ei,eg=e.g*ei,eb=e.b*ei;
         if(map){var q=Math.min(map.width-1,Math.max(0,Math.floor(g.attributes.uv.getX(i)*map.width)))*4,f=function(c){return Math.pow(map.data[q+c]/255,2.2)};er*=f(0);eg*=f(1);eb*=f(2)}
-        var cr=1,cg=1,cb=1,tm=m.map&&m.map.image;
-        if(tm){var tq=(Math.min(tm.height-1,Math.floor(g.attributes.uv.getY(i)*tm.height))*tm.width+Math.min(tm.width-1,Math.floor(g.attributes.uv.getX(i)*tm.width)))*4,tf=function(c){return Math.pow(tm.data[tq+c]/255,2.2)};cr=tf(0);cg=tf(1);cb=tf(2)}
+        var cr=1,cg=1,cb=1;/* a textura (map) é lida por pixel em tela() */
         tom(C,i*3,cr*m.color.r*k*(l+.95*(.1+.9*h))+er,cg*m.color.g*k*(l+.95*(.12+.88*h))+eg,cb*m.color.b*k*(l+.95*(.16+.84*h))+eb);
       }
-      L.push({P:P,C:C,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
+      var tx=m.map&&m.map.image&&m.map.image.data&&g.attributes.uv?{w:m.map.image.width,h:m.map.image.height,d:m.map.image.data,uv:g.attributes.uv.array,rep:m.map.wrapS===THREE.RepeatWrapping}:null;
+      L.push({P:P,C:C,T:tx,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
     });
     return L;
   }
@@ -30,7 +31,7 @@ function criar(THREE){
     var buf=new Float32Array(w*w*3),Z=new Float32Array(w*w).fill(Infinity);for(var i=0;i<buf.length;i+=3){buf[i]=.29;buf[i+1]=.32;buf[i+2]=.37}
     var e=mvp.elements;
     function passa(m){
-      var n=m.P.length/3,X=new Float32Array(n),Y=new Float32Array(n),D=new Float32Array(n),Q=new Float32Array(n),i,P=m.P,C=m.C;
+      var TX=m.T,n=m.P.length/3,X=new Float32Array(n),Y=new Float32Array(n),D=new Float32Array(n),Q=new Float32Array(n),i,P=m.P,C=m.C;
       for(i=0;i<n;i++){var x=P[i*3],y=P[i*3+1],z=P[i*3+2],q=e[3]*x+e[7]*y+e[11]*z+e[15];Q[i]=q;X[i]=((e[0]*x+e[4]*y+e[8]*z+e[12])/q+1)*w/2;Y[i]=(1-(e[1]*x+e[5]*y+e[9]*z+e[13])/q)*w/2;D[i]=(e[2]*x+e[6]*y+e[10]*z+e[14])/q}
       for(var t=0;t+2<m.n;t+=3){
         var a=m.I?m.I[t]:t,b=m.I?m.I[t+1]:t+1,c=m.I?m.I[t+2]:t+2;
@@ -41,7 +42,11 @@ function criar(THREE){
         for(var py=y0;py<=y1;py++)for(var px=x0;px<=x1;px++){
           var sx=px+.5,sy=py+.5,u=((X[b]-sx)*(Y[c]-sy)-(X[c]-sx)*(Y[b]-sy))/ar,v=((X[c]-sx)*(Y[a]-sy)-(X[a]-sx)*(Y[c]-sy))/ar,s=1-u-v;if(u<0||v<0||s<0)continue;
           var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d<-1||d>1||d>=Z[k])continue;if(m.a===1)Z[k]=d;
-          for(var h=0;h<3;h++){var cor=u*C[a*3+h]+v*C[b*3+h]+s*C[c*3+h];buf[k*3+h]=buf[k*3+h]*(1-m.a)+Math.min(1,cor)*m.a}
+          var tr=1,tg=1,tb=1;
+          if(TX){var U=TX.uv,tu=u*U[a*2]+v*U[b*2]+s*U[c*2],tv=u*U[a*2+1]+v*U[b*2+1]+s*U[c*2+1];
+            if(TX.rep){tu-=Math.floor(tu);tv-=Math.floor(tv)}var ti=(Math.min(TX.h-1,Math.max(0,Math.floor(tv*TX.h)))*TX.w+Math.min(TX.w-1,Math.max(0,Math.floor(tu*TX.w))))*4;tr=LIN[TX.d[ti]];tg=LIN[TX.d[ti+1]];tb=LIN[TX.d[ti+2]]}
+          var tt=[tr,tg,tb];
+          for(var h=0;h<3;h++){var cor=(u*C[a*3+h]+v*C[b*3+h]+s*C[c*3+h])*tt[h];buf[k*3+h]=buf[k*3+h]*(1-m.a)+Math.min(1,cor)*m.a}
         }
       }
     }

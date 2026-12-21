@@ -726,6 +726,31 @@ function tintMesh(m,amt,seed){
   if(!MATS[id]){MATS[id]=m.material.clone();MATS[id].name=k;MATS[id].map=toneMap()}
   m.material=MATS[id];
 }
+/* ---------- manchas: tom que varia suave pela superfície (sujeira, desbotado, desgaste), sem retalho por triângulo ---------- */
+/* Textura de ruído que emenda nas bordas (repete sem costura) e a peça projetada nela pelos 3 planos: serve em caixa de 8 vértices e em pedra lisa. Vai no GLB como textura comum. */
+var MANCHA={};
+function stainTex(amt){
+  var key=Math.round(amt*20);if(MANCHA[key])return MANCHA[key];
+  var W=128,px=new Uint8Array(W*W*4),R=rng(41),G=[8,16,32].map(function(c){var g=[];for(var i=0;i<c*c;i++)g.push(R());return {c:c,g:g}}),Q=[];for(var i=0;i<64;i++)Q.push(R());
+  var sm=function(t){return t*t*(3-2*t)},s8=function(v){v=clamp01(v);return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055))};
+  var val=function(o,u,v){var c=o.c,x=u*c,y=v*c,X=Math.floor(x),Y=Math.floor(y),fx=sm(x-X),fy=sm(y-Y),at=function(a,b){return o.g[((b%c+c)%c)*c+((a%c+c)%c)]};
+    return at(X,Y)+(at(X+1,Y)-at(X,Y))*fx+((at(X,Y+1)+(at(X+1,Y+1)-at(X,Y+1))*fx)-(at(X,Y)+(at(X+1,Y)-at(X,Y))*fx))*fy};
+  for(var y=0;y<W;y++)for(var x=0;x<W;x++){
+    var u=x/W,v=y/W,n=val(G[0],u,v)*.55+val(G[1],u,v)*.3+val(G[2],u,v)*.15,d=clamp01((n-.38)*1.9),L=1-amt*(.25+.9*d*d),q=(val(G[0],u+.37,v+.61)-.5)*amt*.35,o=(y*W+x)*4;
+    px[o]=s8(L*(1+q));px[o+1]=s8(L);px[o+2]=s8(L*(1-q*1.4));px[o+3]=255;
+  }
+  var t=new THREE.DataTexture(px,W,W,THREE.RGBAFormat);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true;return MANCHA[key]=t;
+}
+function stainMesh(m,amt,size,seed){
+  var k=m.material.name,id=k+'~manchas'+Math.round(amt*20),g=m.geometry,P=g.attributes.position,N=g.attributes.normal,n=P.count,U=new Float32Array(n*2),R=rng(seed),ou=R(),ov=R(),s=1/(Math.max(.002,size)*8);
+  for(var i=0;i<n;i++){
+    var ax=Math.abs(N.getX(i)),ay=Math.abs(N.getY(i)),az=Math.abs(N.getZ(i)),x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+    if(ax>=ay&&ax>=az){U[i*2]=z*s+ou;U[i*2+1]=y*s+ov}else if(ay>=az){U[i*2]=x*s+ou+.31;U[i*2+1]=z*s+ov}else{U[i*2]=x*s+ou+.57;U[i*2+1]=y*s+ov+.19}
+  }
+  g.setAttribute('uv',new THREE.BufferAttribute(U,2));
+  if(!MATS[id]){MATS[id]=m.material.clone();MATS[id].name=k;MATS[id].map=stainTex(amt)}
+  m.material=MATS[id];
+}
 /* ---------- facetado: cada triângulo chapado, com os vértices levemente fora do lugar ---------- */
 function facetGeo(g,forca,seed){
   var p=g.attributes.position,ix=g.index,n=ix?ix.count:p.count,ids={},at=[],T=[],i,k;
@@ -810,7 +835,7 @@ function buildList(list,parent,ctx,top,base){
       if(TIPOS.indexOf(t)<0)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': não conheço o tipo "'+t+'", virou caixa. Se ele existe no guia, recarrega a página: ela está numa versão antiga.');
       var dim=function(i,d){return isFinite(sz[i])&&sz[i]>0?sz[i]:d};
       var lados=Math.max(6,Math.min(32,Math.round(num(p.lados,12))));
-      var fac=p.facetado!=null?p.facetado:ctx.fac,ff=facetForce(fac),vc=p.variar_cor!=null?p.variar_cor:ctx.vc,vf=vc===true?.35:clamp01(num(vc,0));
+      var fac=p.facetado!=null?p.facetado:ctx.fac,ff=facetForce(fac),vc=p.variar_cor!=null?p.variar_cor:ctx.vc,vf=vc===true?.35:clamp01(num(vc,0)),mn=p.manchas!=null?p.manchas:ctx.mn,mo=mn&&typeof mn==='object'?mn:{forca:mn},mf=mn===true?.3:clamp01(num(mo.forca===true?.3:mo.forca,0));
       var ch=Math.max(0,num(p.chanfro,ff!=null&&t==='caixa'?0:.008));/* facetado pede quina viva */
       var mref=p.material!=null?p.material:ctx.mat;
       var mk=grupo?null:matKey(mref,idx,ctx.warns);
@@ -823,11 +848,12 @@ function buildList(list,parent,ctx,top,base){
         var o;
         if(grupo){
           if(ctx.prof>=MAXPROF)throw new Error('grupos aninhados demais (máx. '+MAXPROF+')');
-          o=new THREE.Group();var old=ctx.mat,oldF=ctx.fac,oldV=ctx.vc;ctx.mat=mref;ctx.fac=fac;ctx.vc=vc;ctx.prof++;
-          try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF;ctx.vc=oldV}
+          o=new THREE.Group();var old=ctx.mat,oldF=ctx.fac,oldV=ctx.vc,oldM=ctx.mn;ctx.mat=mref;ctx.fac=fac;ctx.vc=vc;ctx.mn=mn;ctx.prof++;
+          try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF;ctx.vc=oldV;ctx.mn=oldM}
         }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
         if(!grupo&&ff!=null&&!SEMFACE[t])o.traverse(function(m){if(m.isMesh){var g0=m.geometry;m.geometry=facetGeo(g0,SEMDESVIO[t]?0:ff,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417);g0.dispose()}});
-        if(!grupo&&vf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent)tintMesh(m,vf,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)});
+        if(!grupo&&mf>0&&!SEMFACE_COR[t]){var msz=num(mo.tamanho,0);o.traverse(function(m){if(m.isMesh&&!m.material.transparent){if(!(msz>0)){m.geometry.computeBoundingBox();var bs=m.geometry.boundingBox.getSize(new THREE.Vector3());msz=Math.max(bs.x,bs.y,bs.z)/4}stainMesh(m,mf,msz,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)}})}
+        else if(!grupo&&vf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent)tintMesh(m,vf,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)});
         if(o.userData.aberta&&!i)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': a malha tem buraco, confere se alguma face ficou faltando.');
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
         o.name=slug(p.nome||(t+'_'+(idx+1)))+(rep>1?'_'+(i+1):'');
@@ -846,7 +872,7 @@ function buildList(list,parent,ctx,top,base){
   });
 }
 function buildSpec(spec){
-  var root=new THREE.Group(),ctx={n:0,prof:0,mat:null,fac:spec.facetado,vc:spec.variar_cor,warns:[]};
+  var root=new THREE.Group(),ctx={n:0,prof:0,mat:null,fac:spec.facetado,vc:spec.variar_cor,mn:spec.manchas,warns:[]};
   root.name=slug(spec.nome||'maquina');
   buildList(spec.partes,root,ctx,null,[]);
   var b=new THREE.Box3().setFromObject(root);
@@ -1152,8 +1178,8 @@ function toGlb(root,clips){
   function unit(src){var r=new Float32Array(src.length);for(var i=0;i<src.length;i+=3){var l=Math.hypot(src[i],src[i+1],src[i+2]);if(l>1e-8){r[i]=src[i]/l;r[i+1]=src[i+1]/l;r[i+2]=src[i+2]/l}else r[i+1]=1}return r}
   function textura(t){
     if(ti[t.uuid]!=null)return ti[t.uuid];var im=t.image;
-    j.images=j.images||[];j.textures=j.textures||[];j.samplers=j.samplers||[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071}];
-    j.images.push({bufferView:view(pngBytes(im.width,im.height,im.data)),mimeType:'image/png'});j.textures.push({source:j.images.length-1,sampler:0});return ti[t.uuid]=j.textures.length-1;
+    j.images=j.images||[];j.textures=j.textures||[];j.samplers=j.samplers||[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071},{magFilter:9729,minFilter:9729,wrapS:10497,wrapT:10497}];
+    j.images.push({bufferView:view(pngBytes(im.width,im.height,im.data)),mimeType:'image/png'});j.textures.push({source:j.images.length-1,sampler:t.wrapS===THREE.RepeatWrapping?1:0});return ti[t.uuid]=j.textures.length-1;
   }
   function material(m){
     if(mi[m.uuid]!=null)return mi[m.uuid];
