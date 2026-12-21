@@ -104,11 +104,13 @@ export async function baixarImagens(spec: Spec): Promise<Spec> {
   await anda(spec.partes);
   /* textura de material por link: em "materiais" e no material escrito dentro da peça */
   const mat = async (m: any, nome: string) => {
-    if (m && typeof m === 'object' && typeof m.textura === 'string' && /^https?:\/\//i.test(m.textura.trim())) {
-      const url = m.textura.trim();
-      if (!pegos.has(url)) pegos.set(url, baixa(url, nome));
-      m.textura = await pegos.get(url);
-    }
+    if (!m || typeof m !== 'object' || !m.textura) return;
+    /* "textura": "https://..." ou "textura": {"tipo": "https://...", ...} */
+    const [dono, campo] = typeof m.textura === 'object' ? [m.textura, 'tipo'] : [m, 'textura'];
+    if (typeof dono[campo] !== 'string' || !/^https?:\/\//i.test(dono[campo].trim())) return;
+    const url = dono[campo].trim();
+    if (!pegos.has(url)) pegos.set(url, baixa(url, nome));
+    dono[campo] = await pegos.get(url);
   };
   for (const [k, m] of Object.entries(spec.materiais ?? {})) await mat(m, `material ${k}`);
   const porPeca = async (l: any[]) => { for (const p of l ?? []) { if (!p || typeof p !== 'object') continue; await mat(p.material, p.nome ?? 'peça'); if (p.tipo === 'grupo') { await mat(p.material, p.nome ?? 'grupo'); await porPeca(p.partes); } } };

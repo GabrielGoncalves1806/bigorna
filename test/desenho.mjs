@@ -41,6 +41,19 @@ try {
   p = await desenha('#m_circle', [-.25, .4, -.1], [-.15, .4, -.1], .3); c = await caixa(p.nome);
   is(perto(c.giz, c.centro) && Math.abs(c.min[1] - .4) < 2e-3, 'círculo também, apoiado na face', [p, c]);
 
+  console.log('peças distribuídas');
+  const linha = n => page.evaluate(n => [...document.querySelectorAll('.titem')].find(l => l.children[1].textContent === n).click(), n), log = () => page.$$eval('#log li span', l => l.map(x => x.textContent).join(' | ')), acha = async n => (await spec()).partes.find(q => q.nome === n);
+  const cena = { nome: 'd', orcamento_triangulos: 9000, partes: [{ nome: 'chao', tipo: 'caixa', tamanho: [3, .1, 3], pos: [0, .05, 0] }, { nome: 'e', tipo: 'cone', tamanho: [.05, .2], pos: [0, .2, 0], rot: [10, 0, 0], distribuir: { em: 'curva', pontos: [[-1, 0, 0], [0, 0, .5], [1, 0, 0]], n: 5, orientar: 'frente', escala: [.5, 1] } },
+    { nome: 'musgo', tipo: 'cone', tamanho: [.02, .04], distribuir: { em: 'superficie', alvo: 'chao', n: 6, lado: 'cima' } }, { nome: 'girado', tipo: 'grupo', rot: [0, 40, 0], partes: [{ nome: 'k', tipo: 'caixa', pos: [0, .3, 0] }] }] };
+  await page.evaluate(() => { const at = THREE.TransformControls.prototype.attach; THREE.TransformControls.prototype.attach = function () { window.__tc = this; return at.apply(this, arguments) } });
+  await aplica(cena); await linha('e');
+  await page.evaluate(() => { const o = __tc.object; __tc.dispatchEvent({ type: 'mouseDown' }); o.position.x += .1; __tc.dispatchEvent({ type: 'objectChange' }); __tc.dispatchEvent({ type: 'mouseUp' }) });
+  let e = await acha('e'); is(perto(e.pos, [.1, .2, 0], 1e-3) && perto(e.rot, [10, 0, 0], .01) && e.escala === undefined, 'arrastar move só o que foi arrastado, sem herdar giro e escala da cópia', e);
+  is((await spec()).orcamento_triangulos === 9000, 'orçamento continua na spec depois de editar');
+  await page.select('#xGrp', '3'); is(await acha('e') && /distribuída nos eixos/.test(await log()), 'não entra em grupo girado, e explica');
+  await linha('chao'); await page.$eval('#xName', x => { x.value = 'piso'; x.dispatchEvent(new Event('change')) }); is((await acha('musgo')).distribuir.alvo === 'piso', 'renomear a peça de baixo leva o alvo junto');
+  await page.keyboard.press('Delete'); is(await acha('piso') && /espalhada sobre "piso"/.test(await log()), 'não apaga a peça de baixo deixando as cópias órfãs');
+
   console.log('modelo que a página subiu pro chão');
   await aplica(mesa(0)); p = await desenha('#m_rect', [.1, .4, .1], [.3, .4, .3], .2); c = await caixa(p.nome);
   is(Math.abs(c.min[1] - .4) < 2e-3 && perto(c.giz, c.centro), 'a peça encosta na face clicada, sem flutuar', [p, c]);

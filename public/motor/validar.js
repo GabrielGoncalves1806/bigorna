@@ -56,7 +56,7 @@ function criar(THREE,M){
       var t=(p.n.tamanho||[]).map(Number),s=p.b.getSize(new THREE.Vector3()),v=Math.abs(p.o.matrixWorld.determinant())*(t[0]||.1)*(t[1]||.1)*(t[2]||.1);return Math.abs(s.x*s.y*s.z-v)<v*.02;
     });vistos={};
     if(P.length<=2500)poucos(uma(P.filter(function(p){return p.dentro=cx.filter(function(c){return c.o!==p.o&&c.b.clone().expandByScalar(-.001).containsBox(p.b)})[0]})),function(p){add('aviso','Está toda dentro de "'+p.dentro.end+'" e não aparece.',p.end)});
-    var t=M.countTris(root);if(t>8000)add('aviso','São '+t.toLocaleString('pt-BR')+' triângulos; o alvo é até 8.000.');
+    var t=M.countTris(root),orc=Math.max(500,Number(spec.orcamento_triangulos)||8000);if(t>orc)add('aviso','São '+t.toLocaleString('pt-BR')+' triângulos; o alvo é até '+orc.toLocaleString('pt-BR')+' (ajuste com "orcamento_triangulos" na raiz se o jogo aguentar).');
     return out;
   }
   return {validar:validar,resumo:resumo};

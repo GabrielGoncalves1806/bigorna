@@ -1,0 +1,105 @@
+// Operadores livres: distribuir (curva/superfície/grade), varredura, deformar, voxelizar, subtrair e texturas.
+import { createRequire } from 'node:module';
+const req = createRequire(import.meta.url), T = req('three');
+const [Motor, Guia, Validar] = ['bigorna', 'guia', 'validar'].map(n => req('../public/motor/' + n + '.js'));
+let fails = 0; const is = (c, m, x) => { if (!c) fails++; console.log((c ? '  ok    ' : '  FALHA ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x))) };
+const monta = s => { s = structuredClone(s); const M = Motor.criar(T), w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s); return { M, s, root: r.root, w: w.concat(r.warns) } };
+const malhas = m => { const l = []; m.root.traverse(o => { if (o.isMesh) l.push(o) }); return l };
+const volume = g => { const p = g.attributes.position, I = g.index ? g.index.array : [...Array(p.count).keys()], v = [0, 1, 2].map(() => new T.Vector3()); let vol = 0; for (let i = 0; i < I.length; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(p, I[i + k])); vol += v[0].dot(v[1].clone().cross(v[2])) / 6 } return vol };
+
+console.log('distribuir em curva');
+{
+  const m = monta({ partes: [{ nome: 'espinho', tipo: 'cone', tamanho: [.05, .3], pos: [0, 1, 0], distribuir: { em: 'curva', pontos: [[0, 0, -.5], [0, .1, 0], [0, 0, .5]], n: 7, escala: [1, .4], variacao: .1, semente: 3 } }] });
+  const l = malhas(m), zs = l.map(o => o.position.z), esc = l.map(o => o.scale.y);
+  is(l.length === 7 && Math.min(...zs) < -.45 && Math.max(...zs) > .45, '7 cópias ao longo da curva', zs);
+  is(esc[0] > esc[6] * 1.8, 'escala afunila do início pro fim', esc);
+  const m2 = monta({ partes: [{ nome: 'e', tipo: 'cone', tamanho: [.05, .3], distribuir: { em: 'curva', pontos: [[0, 0, 0], [0, 0, 1]], n: 5, variacao: .3, rotacao_var: 20, semente: 9 } }] });
+  const m3 = monta({ partes: [{ nome: 'e', tipo: 'cone', tamanho: [.05, .3], distribuir: { em: 'curva', pontos: [[0, 0, 0], [0, 0, 1]], n: 5, variacao: .3, rotacao_var: 20, semente: 9 } }] });
+  is(JSON.stringify(malhas(m2).map(o => o.position.toArray())) === JSON.stringify(malhas(m3).map(o => o.position.toArray())), 'mesma semente, mesmo resultado');
+}
+console.log('distribuir em superfície e grade');
+{
+  const m = monta({ partes: [
+    { nome: 'corpo', tipo: 'esfera', tamanho: [.4], pos: [0, .4, 0], lados: 14 },
+    { nome: 'ponta', tipo: 'cone', tamanho: [.03, .12], pos: [0, .4, 0], distribuir: { em: 'superficie', alvo: 'corpo', n: 30, lado: 'cima', afastamento: -.01, semente: 5 } },
+    { nome: 'grade', tipo: 'caixa', tamanho: [.05, .05, .05], pos: [2, .1, 0], distribuir: { em: 'grade', grade: [3, 1, 2], passo: [.2, 0, .2] } },
+    { nome: 'chao', tipo: 'cone', tamanho: [.02, .08], pos: [-2, 0, 0], distribuir: { em: 'superficie', forma: 'plano', tamanho: [1, 1], n: 12, semente: 2 } },
+  ] });
+  const pontas = malhas(m).filter(o => /^ponta/.test(o.name)), grades = malhas(m).filter(o => /^grade/.test(o.name)), chao = malhas(m).filter(o => /^chao/.test(o.name));
+  is(pontas.length === 30 && pontas.every(o => o.position.y > .45), 'scatter no alvo, só na metade de cima', pontas.map(o => o.position.y));
+  is(pontas.every(o => Math.abs(o.position.clone().sub(new T.Vector3(0, .4, 0)).length() - .39) < .06), 'cópias encostadas na superfície do alvo');
+  is(grades.length === 6 && chao.length === 12 && chao.every(o => Math.abs(o.position.y) < 1e-6), 'grade 3x2 e scatter em plano');
+  is(monta({ partes: [{ nome: 'x', tipo: 'cone', distribuir: { em: 'superficie', alvo: 'nada', n: 3 } }] }).w.some(w => /alvo "nada"/.test(w)), 'alvo inexistente avisa');
+}
+console.log('varredura');
+{
+  const m = monta({ partes: [{ nome: 'garra', tipo: 'varredura', perfil: [[-.05, 0], [0, .06], [.05, 0], [0, -.03]], pontos: [[0, 0, 0], [0, .05, .3], [0, -.1, .55]], escala_perfil: [1, .15], segmentos: 20 }] });
+  const g = malhas(m)[0].geometry; g.computeBoundingBox(); const s = g.boundingBox.getSize(new T.Vector3());
+  is(volume(g) > 0 && s.z > .5 && s.x <= .11, 'perfil desliza, afina e fecha com volume positivo', [volume(g), s.toArray()]);
+  const torcida = monta({ partes: [{ nome: 't', tipo: 'varredura', perfil: [[-.05, -.01], [.05, -.01], [.05, .01], [-.05, .01]], pontos: [[0, 0, 0], [0, .6, 0]], torcer: 180, cima: [0, 0, 1], segmentos: 24 }] });
+  is(volume(malhas(torcida)[0].geometry) > 0, 'com torção continua fechada');
+  is(monta({ partes: [{ nome: 't', tipo: 'varredura', perfil: [[0, 0]], pontos: [[0, 0, 0], [0, 1, 0]] }] }).w.some(w => /perfil/.test(w)), 'perfil inválido avisa');
+}
+console.log('deformar e voxelizar');
+{
+  const caixa = o => monta({ partes: [{ nome: 'c', tipo: 'caixa', tamanho: [.4, 1, .4], chanfro: 0, ...o }] });
+  const af = malhas(caixa({ deformar: { afunilar: .4 } }))[0].geometry; af.computeBoundingBox();
+  const p = af.attributes.position; let topo = 0, base = 0;
+  for (let i = 0; i < p.count; i++) { if (p.getY(i) > .49) topo = Math.max(topo, Math.abs(p.getX(i))); if (p.getY(i) < -.49) base = Math.max(base, Math.abs(p.getX(i))) }
+  is(Math.abs(base - .2) < 1e-6 && Math.abs(topo - .08) < 1e-6, 'afunilar estreita o topo', [base, topo]);
+  const ent = malhas(caixa({ deformar: { entortar: [.3, 0], torcer: 45, ruido: .01, semente: 4 } }))[0].geometry; ent.computeBoundingBox();
+  is(ent.boundingBox.max.x > .35 && volume(ent) > 0, 'entortar + torcer + ruído sem virar do avesso', ent.boundingBox.max.x);
+  const vox = monta({ partes: [{ nome: 'v', tipo: 'esfera', tamanho: [.3], lados: 16, voxelizar: { tamanho: .075 } }] });
+  const vg = malhas(vox)[0].geometry; vg.computeBoundingBox(); const vs = vg.boundingBox.getSize(new T.Vector3());
+  is(vs.x > .5 && vs.x < .75 && vg.attributes.position.count % 6 === 0 && volume(vg) > .02, 'voxelizar vira cubinhos no tamanho da esfera', [vs.toArray(), vg.attributes.position.count]);
+}
+console.log('subtrair e texturas novas');
+{
+  const cheia = malhas(monta({ partes: [{ nome: 'm', tipo: 'massa', bolas: [[0, 0, 0, .4]], detalhe: .7 }] }))[0].geometry;
+  const furada = malhas(monta({ partes: [{ nome: 'm', tipo: 'massa', bolas: [[0, 0, 0, .4]], detalhe: .7, subtrair: { bolas: [[0, 0, .3, .22]] } }] }))[0].geometry;
+  is(volume(cheia) > .2 && volume(furada) < volume(cheia) * .92 && volume(furada) > 0, 'subtrair corta cavidade de verdade', [volume(cheia), volume(furada)]);
+  const m = monta({ materiais: { osso_pixel: { cor: '#ded3ba', textura: { tipo: 'pixel', escala: .02, forca: .7, semente: 5 } }, gasto: { cor: '#777777', textura: 'desgaste' } },
+    partes: [{ nome: 'a', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [0, .2, 0], material: 'osso_pixel' }, { nome: 'b', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [.6, .2, 0], material: 'gasto' }] });
+  is(malhas(m).every(o => o.material.map && o.geometry.attributes.uv), 'textura pixel/desgaste veste a peça com UV');
+  const g = m.M.toGlb(m.root, []), j = JSON.parse(new TextDecoder().decode(g.subarray(20, 20 + new DataView(g.buffer).getUint32(12, true))));
+  is(j.textures.length === 2, 'e vai pro GLB como textura', j.textures.length);
+}
+console.log('casos que já deram errado');
+{
+  const caixa = (s, p) => new T.Box3().setFromObject(p ? malhas(monta(s)).find(p) : monta(s).root), medida = b => b.getSize(new T.Vector3()).toArray(), perto = (a, b, e = 1e-3) => a.every((v, i) => Math.abs(v - b[i]) < e);
+  /* fechada = cada aresta aparece uma vez em cada sentido */
+  const fechada = g => { const p = g.attributes.position, I = g.index ? [...g.index.array] : [...Array(p.count).keys()], k = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 2e4)).join(), E = {}; for (let i = 0; i < I.length; i += 3) { const t = [0, 1, 2].map(j => k(I[i + j])); if (new Set(t).size < 3) continue; t.forEach((a, j) => { const b = t[(j + 1) % 3]; E[a + '|' + b] = (E[a + '|' + b] || 0) + 1 }) } return Object.keys(E).every(q => E[q.split('|').reverse().join('|')] === E[q]) };
+  const viga = d => malhas(monta({ partes: [{ nome: 'c', tipo: 'caixa', tamanho: [.2, 1, .2], chanfro: 0, deformar: d }] }))[0].geometry;
+  const torta = viga({ entortar: [.4, 0] }), p = torta.attributes.position; let meio = []; for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 1e-6) meio.push(p.getX(i));
+  is(meio.length && Math.abs((Math.min(...meio) + Math.max(...meio)) / 2 - .1) < 1e-6, 'entortar curva a caixa: no meio ela desviou 1/4, e não metade', meio.slice(0, 4));
+  is(fechada(torta) && fechada(viga({ torcer: 200, entortar: [.2, .1], afunilar: .3, ruido: .01 })) && volume(torta) > .03, 'e a malha segue fechada');
+  const n = torta.attributes.normal; let ruim = 0; for (let i = 0; i < p.count; i += 3) { const v = [0, 1, 2].map(k => new T.Vector3().fromBufferAttribute(p, i + k)), f = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).normalize(); for (let k = 0; k < 3; k++) if (f.dot(new T.Vector3().fromBufferAttribute(n, i + k)) < .9) ruim++ } is(!ruim, 'normais acompanham a curva', ruim);
+  const aninhado = d => ({ partes: [{ nome: 'g', tipo: 'grupo', ...d, partes: [{ nome: 'h', tipo: 'grupo', pos: [1, 0, 0], rot: [0, 30, 0], partes: [{ nome: 'c', tipo: 'caixa', tamanho: [.2, .2, .2], pos: [0, .1, 0], escala: [1, 1, 2] }] }] }] });
+  const a = caixa(aninhado({})), b = caixa(aninhado({ deformar: { afunilar: 1 } })); is(perto(a.min.toArray(), b.min.toArray()) && perto(a.max.toArray(), b.max.toArray()), 'deformar grupo com grupo dentro não tira nada do lugar', [a, b]);
+  is(perto(medida(caixa({ partes: [{ nome: 'v', tipo: 'caixa', tamanho: [.4, .4, .4], chanfro: 0, voxelizar: { tamanho: .1 } }] })), [.4, .4, .4]), 'voxelizar não engorda a peça');
+  const longa = malhas(monta({ partes: [{ nome: 'v', tipo: 'caixa', tamanho: [6, .1, .1], chanfro: 0, voxelizar: { tamanho: .05 } }] }))[0].geometry; is(Math.abs(volume(longa) - .06) < 1e-4, 'peça comprida sai sem buraco', volume(longa));
+  const fino = monta({ partes: [{ nome: 'v', tipo: 'esfera', tamanho: [2], voxelizar: { tamanho: .01 } }] }); is(fino.w.some(w => /cubinho pequeno demais/.test(w)) && fino.M.countTris(fino.root) < 60000, 'cubinho minúsculo aumenta e avisa', fino.w);
+  const vg = malhas(monta({ partes: [{ nome: 'g', tipo: 'grupo', voxelizar: { tamanho: .05 }, partes: [{ nome: 'c', tipo: 'esfera', tamanho: [.2], pos: [0, .2, 0], material: { cor: '#888', textura: 'pixel' } }, { nome: 'd', tipo: 'caixa', tamanho: [.2, .1, .2], pos: [.3, .05, 0], material: 'pedra', variar_cor: true }] }] })); is(vg.every(o => o.material.map && o.geometry.attributes.uv && o.geometry.attributes.uv.count === o.geometry.attributes.position.count), 'grupo voxelizado mantém textura e variar_cor');
+  const lado = l => malhas(monta({ partes: [{ nome: 'corpo', tipo: 'esfera', tamanho: [.4] }, { nome: 'p', tipo: 'cone', tamanho: [.01, .02], distribuir: { em: 'superficie', alvo: 'corpo', n: 30, lado: l } }] })).filter(o => /^p_/.test(o.name)).map(o => o.position);
+  is(lado('baixo').every(v => v.y < 0) && lado('frente').every(v => v.z > 0) && lado('esquerda').every(v => v.x < 0), 'cada lado põe as cópias no lado certo');
+  const esc = malhas(monta({ partes: [{ nome: 'g', tipo: 'caixa', distribuir: { em: 'grade', grade: [4, 1, 4], passo: [.2, 0, .2], escala: [1, .5] } }] })).map(o => o.scale.x); is(esc.length === 16 && Math.abs(esc[15] - .5) < 1e-6 && Math.min(...esc) >= .5 - 1e-6, 'escala da grade vai da primeira à última cópia', esc);
+  const antes = malhas(monta({ partes: [{ nome: 'p', tipo: 'cone', distribuir: { em: 'superficie', alvo: 'corpo', n: 5 } }, { nome: 'corpo', tipo: 'esfera', tamanho: [.4] }] })); is(antes.length === 6, 'o alvo pode vir escrito depois', antes.length);
+  is(monta({ partes: ['a', 'b'].map((n, i, l) => ({ nome: n, tipo: 'cone', distribuir: { em: 'superficie', alvo: l[1 - i], n: 5 } })) }).w.some(w => /alvo/.test(w)), 'um alvo apontando pro outro avisa em vez de travar');
+  const segue = (o, pts) => malhas(monta({ partes: [{ nome: 'l', tipo: 'caixa', distribuir: { em: 'curva', pontos: pts, n: 9, orientar: o } }] })).map(q => ['x', 'y', 'z'].map((_, i) => new T.Vector3().setComponent(i, 1).applyQuaternion(q.quaternion)));
+  const arco = [[-1.6, .3, 0], [-.8, .7, .3], [0, .85, 0], [.8, .7, -.3], [1.6, .3, 0]]; is(segue('frente', arco).every(([x, y]) => Math.abs(x.y) < 1e-6 && y.y > .5), 'quem segue a curva de frente não tomba de lado');
+  is(segue('tangente', [[0, 0, 0], [0, 1, 0]]).every(([x, y, z]) => x.x > .999 && y.y > .999 && z.z > .999) && segue('tangente', arco).every(([x, y]) => Math.abs(x.y) < 1e-6 && y.x > .3), 'e pelo +Y também não, inclusive subindo a pino');
+  const c = n => ({ em: 'curva', pontos: [[0, 0, 0], [5, 0, 0]], n }), t0 = Date.now(), monte = monta({ partes: [{ nome: 'g', tipo: 'grupo', distribuir: c(240), partes: [{ nome: 'x', tipo: 'caixa', distribuir: c(240) }] }] });
+  is(malhas(monte).length <= 4240 && monte.w.some(w => /parei de criar cópias/.test(w)), 'cópia de cópia para no teto e avisa', [malhas(monte).length, Date.now() - t0]);
+  const laco = malhas(monta({ partes: [{ nome: 'l', tipo: 'varredura', fechada: true, segmentos: 60, perfil: [[.1, -.05], [.1, .05], [-.1, .05], [-.1, -.05]], pontos: [[1, 0, 0], [0, .5, 1], [-1, 0, 0], [0, -.5, -1]] }] }))[0].geometry; is(fechada(laco) && volume(laco) > .05, 'varredura em laço torto fecha sem fresta', volume(laco));
+  const ex = { partes: [{ nome: 'e', tipo: 'extrusao', plano: { origem: [.4, 0, 0], normal: [0, 1, 0], u: [1, 0, 0] }, forma: { tipo: 'retangulo', w: .1, h: .1 }, altura: .2, distribuir: { em: 'curva', pontos: [[0, 0, 0], [1, 0, 1]], n: 4, orientar: 'frente' } }] }, ex2 = structuredClone(ex); Motor.criar(T).centrarExtrusoes(ex2); is(perto(medida(caixa(ex)), medida(caixa(ex2))), 'abrir na página não muda peça desenhada e distribuída');
+  const pt = Motor.criar(T).applyPatch({ partes: [{ nome: 'a', tipo: 'caixa' }] }, { orcamento_triangulos: 14000, manchas: { forca: .3 } }); is(pt.n === 2 && pt.spec.orcamento_triangulos === 14000 && pt.spec.manchas.forca === .3, 'correção muda orçamento e manchas da raiz', pt);
+}
+console.log('guia e orçamento');
+{
+  const guia = Guia.criar(Motor.criar(T));
+  is(/"distribuir"/.test(guia.KIT) && /"varredura"/.test(guia.KIT) && /"deformar"/.test(guia.KIT) && /"voxelizar"/.test(guia.KIT) && /"subtrair"/.test(guia.KIT), 'guia ensina os operadores livres');
+  const spec = { orcamento_triangulos: 20000, partes: [{ nome: 'a', tipo: 'esfera', tamanho: [.3], lados: 32, pos: [0, .3, 0] }] };
+  const m = monta(spec), avisos = Validar.criar(T, m.M).validar(m.s, m.root, m.w);
+  is(!avisos.some(a => /triângulos/.test(a.texto)), 'orcamento_triangulos sobe o alvo do validador', avisos);
+}
+console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

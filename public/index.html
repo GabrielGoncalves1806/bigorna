@@ -220,7 +220,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
     <aside class="side left" id="tree" aria-label="Hierarquia do modelo">
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
-        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>cinta</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
+        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>cinta</option><option>varredura</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
         <input class="field" id="tFind" type="search" placeholder="Buscar peça" aria-label="Buscar peça" autocomplete="off">
         <ul class="tlist" id="tlist"></ul>
         <div class="srow">
@@ -447,7 +447,9 @@ var FAZ=M.FAZ, MATDEF=M.MATDEF, MAXNOS=M.MAXNOS, MAXPROF=M.MAXPROF, PAL=M.PAL, P
   applyPatch=M.applyPatch, arr3=M.arr3, basisFor=M.basisFor, buildClips=M.buildClips, buildSpec=M.buildSpec, centrarExtrusoes=M.centrarExtrusoes, countTris=M.countTris, crc32=M.crc32, ensureNames=M.ensureNames,
   extrudeGeo=M.extrudeGeo, f2=M.f2, findPart=M.findPart, fmtSpec=M.fmtSpec, hasLocked=M.hasLocked, isPatch=M.isPatch, lin=M.lin, nodeRef=M.nodeRef,
   nodesOn=M.nodesOn, num=M.num, parseHex=M.parseHex, pathKey=M.pathKey, pathLocked=M.pathLocked, pathOf=M.pathOf, rad=M.rad, registerSpecMaterials=M.registerSpecMaterials,
-  slug=M.slug, toFbx=M.toFbx, trackAnim=M.trackAnim;
+  slug=M.slug, toFbx=M.toFbx, trackAnim=M.trackAnim, RAIZ=M.RAIZ, acharAlvo=M.acharAlvo;
+/* campos da raiz que valem pro modelo todo; o que faltar vem de "antes" */
+function raizDe(d,antes){var r={};RAIZ.forEach(function(k){var v=d[k]!=null?d[k]:antes&&antes[k];if(v!=null)r[k]=v});return r}
 var KIT=GU.KIT, RULES=GU.RULES, PATCH=GU.PATCH, palText=GU.palText, guideText=GU.guideText;
 
 /* ---------- abas ---------- */
@@ -722,7 +724,7 @@ function genPrompt(){
   +'\nPrimeiro meça nas imagens as proporções largura:altura:profundidade e liste as partes que você enxerga. Depois monte.\n'
   +'Responda SÓ com JSON neste formato:\n{"analise":{"proporcao_LxAxP":[x,y,z],"partes_vistas":["..."]},"nome":"...","partes":[{...}]}';
 }
-function curSpec(){ensureNames(S.spec.partes);return JSON.stringify({nome:S.spec.nome,facetado:S.spec.facetado,variar_cor:S.spec.variar_cor,materiais:S.spec.materiais,animacoes:S.spec.animacoes,partes:S.spec.partes})}
+function curSpec(){ensureNames(S.spec.partes);return JSON.stringify(Object.assign({nome:S.spec.nome},raizDe(S.spec),{materiais:S.spec.materiais,animacoes:S.spec.animacoes,partes:S.spec.partes}))}
 /* Versão curta pra outra IA: ela já leu o guia nessa mesma conversa, então o kit não vai de novo. */
 function fixText(){
   return 'Corrija o modelo atual pra ficar fiel às referências, com o mesmo kit e as mesmas regras do guia que já te mandei. Se eu anexei a folha 2x2, ela é o modelo ATUAL (FRENTE, LADO, TOPO, 3/4).\n'
@@ -742,7 +744,7 @@ function progress(txt){$('prog').textContent=txt||''}
 function takeFix(data){
   var full=Array.isArray(data.partes)&&data.partes.length,pr=full?null:applyPatch(S.spec,data);
   if(pr)pr.warns.forEach(function(w){log(w,'warn')});
-  if(full||pr.n){S.sel=null;applySpec(full?{nome:data.nome||S.spec.nome,analise:S.spec.analise,materiais:data.materiais||S.spec.materiais||{},animacoes:data.animacoes||S.spec.animacoes,facetado:data.facetado!=null?data.facetado:S.spec.facetado,variar_cor:data.variar_cor!=null?data.variar_cor:S.spec.variar_cor,partes:data.partes}:pr.spec,{fit:false})}
+  if(full||pr.n){S.sel=null;applySpec(full?Object.assign({nome:data.nome||S.spec.nome,analise:S.spec.analise,materiais:data.materiais||S.spec.materiais||{},animacoes:data.animacoes||S.spec.animacoes},raizDe(data,S.spec),{partes:data.partes}):pr.spec,{fit:false})}
   return {any:!!(full||pr.n),n:pr?pr.n:0,warns:pr?pr.warns:[]};
 }
 async function run(kind){
@@ -769,7 +771,7 @@ async function run(kind){
       if(!data||(kind==='gen'||!(isPatch(data)||data.pronto===true))&&!(Array.isArray(data.partes)&&data.partes.length))throw {code:'invalid_json',message:'Sem lista de partes.'};
       if(kind==='gen'){
         if(data.analise&&data.analise.proporcao_LxAxP)log('Proporção lida: '+data.analise.proporcao_LxAxP.join(' × ')+' m','');
-        applySpec({nome:data.nome||$('bName').value||'maquina',analise:data.analise,materiais:data.materiais||{},animacoes:data.animacoes,facetado:data.facetado,variar_cor:data.variar_cor,partes:data.partes},{fit:true});
+        applySpec(Object.assign({nome:data.nome||$('bName').value||'maquina',analise:data.analise,materiais:data.materiais||{},animacoes:data.animacoes},raizDe(data),{partes:data.partes}),{fit:true});
         log('Modelo gerado com '+data.partes.length+' partes. Confere e clica em Refinar.','ok');
       }else{
         (Array.isArray(data.diferencas)?data.diferencas:[]).slice(0,10).forEach(function(d){log('• '+String(d),'')});
@@ -984,6 +986,7 @@ function saveItem(){
   if(selPaths().length>1){if(blocked(selPaths()))return;wrapSel();if(selPaths().length>1){var pp=selPaths()[0].slice(0,-1);if(!pp.length||nodeRef(S.spec,pp).n.partes.length!==selPaths().length)return;pickSel(pp)}}
   var l=readList(IKEY);if(!l){log('Este navegador não deixa guardar itens.','bad');return}
   var src=nodeRef(S.spec,S.sel).n,at=addrOf(S.spec,src),n=JSON.parse(JSON.stringify(src)),up=S.sel.slice(0,-1),mat=heirMat(S.spec,up),pm=pathMat(S.spec,up);
+  if(n.distribuir&&(n.distribuir.alvo!=null||!soMove(pm))){log('"'+n.nome+'" depende '+(n.distribuir.alvo!=null?'de "'+n.distribuir.alvo+'"':'do giro ou da escala do grupo dela')+': salva o grupo inteiro como item.','warn');return}
   /* sai do grupo levando o tamanho, o giro e a cor que tinha lá dentro */
   var P=new THREE.Vector3(),Q=new THREE.Quaternion(),Sc=new THREE.Vector3();pm.clone().multiply(nodeMat(n)).decompose(P,Q,Sc);
   var e=new THREE.Euler().setFromQuaternion(Q,'XYZ');putXf(n,n.espelhar?P.toArray():[0,P.y,0],[e.x,e.y,e.z].map(function(v){return v*180/Math.PI}),Sc.toArray());
@@ -1081,7 +1084,7 @@ async function listDir(key){
 function thumbOf(key,d){
   try{
     var sp=key===DKEY?d.spec:{materiais:d.materiais};registerSpecMaterials(sp);
-    var t=itemThumb(key===DKEY?{tipo:'grupo',nome:'m',facetado:sp.facetado,variar_cor:sp.variar_cor,partes:sp.partes}:d.peca);d.thumb=t.thumb;d.tris=t.tris;
+    var t=itemThumb(key===DKEY?Object.assign({tipo:'grupo',nome:'m',partes:sp.partes},raizDe(sp)):d.peca);d.thumb=t.thumb;d.tris=t.tris;
   }catch(e){}
 }
 async function folderSync(){
@@ -1305,15 +1308,28 @@ var tc=null,GIZ='translate',FOLD=null,NC=0,q4=function(v){return Math.round(v*1e
 function objAt(path){var k=pathKey(path),r=null;holder.traverse(function(o){if(!r&&o.userData.pkey===k&&!o.userData.rep)r=o});return r}
 function curRef(){return S.sel&&S.spec&&S.kind==='spec'?nodeRef(S.spec,S.sel):null}
 function isIn(path,root){return root.length<=path.length&&root.every(function(v,i){return path[i]===v})}
-/* fn devolve a nova seleção (ou nada). manter=true preserva as outras peças selecionadas. */
+/* Quem se espalha sobre um "alvo" segue a peça se ela mudar de nome. Devolve o aviso se as duas se separaram. */
+function trackAlvos(spec){
+  var l=[];(function w(ps){(ps||[]).forEach(function(n){if(!n)return;var a=n.distribuir&&n.distribuir.alvo,i=a==null?-1:acharAlvo(ps,a);if(i>=0)l.push({n:n,a:ps[i]});w(n.partes)})})(spec.partes);
+  return function(){
+    var no=null;
+    l.forEach(function(q){var p=pathOf(spec,q.n);if(!p)return;if(nodeRef(spec,p).list.indexOf(q.a)<0)no=no||'"'+q.n.nome+'" está espalhada sobre "'+q.a.nome+'": leva (ou apaga) as duas juntas.';else q.n.distribuir.alvo=q.a.nome});
+    return no;
+  };
+}
+/* Cópias que a peça faz de si mesma */
+function copias(n){var d=n.distribuir;if(d&&typeof d==='object')return d.em==='grade'&&Array.isArray(d.grade)?d.grade.reduce(function(a,v){return a*Math.max(1,Math.round(num(v,1)))},1):Math.max(1,Math.round(num(d.n,8)));return n.repetir&&n.repetir.n>1?n.repetir.n:1}
+/* Erro que só desiste da edição e explica por quê */
+function desiste(t){throw {aviso:t}}
+/* fn devolve a nova seleção (ou nada). manter=true preserva as outras peças selecionadas. Devolve true se mudou algo. */
 function edit(fn,manter){
   if(S.kind!=='spec'||!S.spec)return;
-  var spec=JSON.parse(JSON.stringify(S.spec)),r=S.sel?nodeRef(spec,S.sel):null,more=S.more.map(function(p){var q=nodeRef(spec,p);return q&&q.n}),keep=trackAnim(spec),ns=fn(spec,r);
-  if(ns===false)return;
+  var spec=JSON.parse(JSON.stringify(S.spec)),r=S.sel?nodeRef(spec,S.sel):null,more=S.more.map(function(p){var q=nodeRef(spec,p);return q&&q.n}),keep=trackAnim(spec),alvos=trackAlvos(spec),ns,no;
+  try{ns=fn(spec,r);if(ns===false)return;ensureNames(spec.partes);no=alvos();if(no)desiste(no)}catch(e){if(e&&e.aviso){log(e.aviso,'warn');refreshSel();return}throw e}
   if(ns!==undefined)S.sel=ns;
   ensureNames(spec.partes);keep();
   S.more=ns!==undefined&&!manter?[]:more.map(function(n){return n&&pathOf(spec,n)}).filter(Boolean);
-  applySpec(spec,{fit:false});
+  applySpec(spec,{fit:false});return true;
 }
 /* Seleção sem repetição e sem filho de algo já selecionado. A principal vem primeiro. */
 function selPaths(){
@@ -1344,15 +1360,18 @@ function nodeMat(n){
   return new THREE.Matrix4().compose(new THREE.Vector3().fromArray(arr3(n.pos,0)),new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(r[0]),rad(r[1]),rad(r[2]))),new THREE.Vector3().fromArray(e.map(function(v){return v||1})));
 }
 function pathMat(spec,path){return nodesOn(spec,path).reduce(function(m,n){return m.multiply(nodeMat(n))},new THREE.Matrix4())}
-/* facetado ou variar_cor que a peça recebe de cima: do grupo ou do modelo */
+/* facetado, variar_cor ou manchas que a peça recebe de cima: do grupo ou do modelo */
 function heirOpt(spec,path,k){return nodesOn(spec,path).reduce(function(m,n){return n[k]!=null?n[k]:m},spec[k]==null?null:spec[k])}
-var OPTS=['facetado','variar_cor'];
+var OPTS=['facetado','variar_cor','manchas'];
 function heirMat(spec,path){return nodesOn(spec,path).reduce(function(m,n){return n.material!=null?n.material:m},null)}
+/* O "distribuir" é medido nos eixos do grupo: se o novo grupo for girado ou escalado, as cópias mudariam de lugar */
+function soMove(m){return m.elements.every(function(v,i){return i>11||Math.abs(v-(i%5?0:1))<1e-4})}
 /* Leva peças pra outro pai (null = raiz) sem tirar do lugar nem mudar a cor */
 function moveNodes(spec,nodes,dest,before){
   var dp=dest?pathOf(spec,dest):[],inv=pathMat(spec,dp).invert(),dm=heirMat(spec,dp),df=OPTS.map(function(k){return heirOpt(spec,dp,k)}),skew=false,esp=false;
   nodes.map(function(n){var pa=pathOf(spec,n),up=pa.slice(0,-1);return {n:n,list:nodeRef(spec,pa).list,same:pathKey(up)===pathKey(dp),to:inv.clone().multiply(pathMat(spec,up)),mat:heirMat(spec,up),opt:OPTS.map(function(k){return heirOpt(spec,up,k)})}}).forEach(function(j){
     var n=j.n;j.list.splice(j.list.indexOf(n),1);if(j.same)return;
+    if(n.distribuir&&!soMove(j.to))desiste('"'+n.nome+'" é distribuída nos eixos do grupo dela, e o outro está girado ou em outra escala. Move o grupo inteiro.');
     var m=j.to.clone().multiply(nodeMat(n)),P=new THREE.Vector3(),Q=new THREE.Quaternion(),Sc=new THREE.Vector3();m.decompose(P,Q,Sc);
     var back=new THREE.Matrix4().compose(P,Q,Sc),e=new THREE.Euler().setFromQuaternion(Q,'XYZ');
     if(back.elements.some(function(v,i){return Math.abs(v-m.elements[i])>2e-3}))skew=true;
@@ -1384,12 +1403,13 @@ function moveTo(dest,before){
   if(dest&&pathLocked(S.spec,dest)){log('Esse grupo está travado.','warn');return}
   if(tooDeep(ps,dest?dest.length:0)){deepMsg();return}
   var moved=ps.some(function(p){return pathKey(p.slice(0,-1))!==pathKey(dest||[])}),quem=ps.length>1?ps.length+' peças':nodeRef(S.spec,ps[0]).n.nome,onde=dest?nodeRef(S.spec,dest).n.nome:null;
-  edit(function(spec){
+  var foi=edit(function(spec){
     var ns=ps.map(function(p){return nodeRef(spec,p).n}),d=dest&&nodeRef(spec,dest).n,b=before&&nodeRef(spec,before);
     b=b&&b.n;if(b&&ns.indexOf(b)>=0)return false;
     var old=ps.map(function(p){return nodesOn(spec,p.slice(0,-1)).pop()});
     moveNodes(spec,ns,d||null,b);old.forEach(function(g){if(g)dropEmpty(spec,g,d)});return pathOf(spec,ns[0]);
   },true);
+  if(!foi)return;
   unfoldTo(S.sel);refreshSel();
   if(moved)log(quem+(ps.length>1?' agora ficam ':' agora fica ')+(onde?'só em '+onde:'na raiz')+'.','ok');
 }
@@ -1414,7 +1434,8 @@ function wrapSel(){
 }
 function ungroupSel(){
   var r=curRef();if(!r||r.n.tipo!=='grupo'||blocked([S.sel],true))return;
-  if(r.n.espelhar||r.n.repetir&&r.n.repetir.n>1){log('Esse grupo é repetido ou espelhado: desfazer perderia as cópias.','warn');return}
+  if(r.n.deformar||r.n.voxelizar){log('Esse grupo é deformado ou voxelizado por inteiro: desfazer mudaria a forma.','warn');return}
+  if(r.n.espelhar||copias(r.n)>1||r.n.distribuir){log('Esse grupo é repetido ou espelhado: desfazer perderia as cópias.','warn');return}
   edit(function(spec,q){
     var g=q.n,kids=(g.partes||[]).slice(),up=S.sel.length>1?nodeRef(spec,S.sel.slice(0,-1)).n:null;
     moveNodes(spec,kids,up,g);q.list.splice(q.list.indexOf(g),1);return kids[0]?pathOf(spec,kids[0]):null;
@@ -1423,6 +1444,7 @@ function ungroupSel(){
 /* Muda o ponto em que o grupo gira sem mover nada na tela. at(grupo) devolve o ponto em coordenadas do grupo. */
 function setPivot(path,c){
   if(!c||blocked([path]))return;
+  if(nodeRef(S.spec,path).n.distribuir){log('Esse grupo é distribuído: trocar o pivô tiraria as cópias do lugar. Não mexi.','warn');return}
   if(nodeRef(S.spec,path).n.partes.some(function(n){return n.espelhar})){log('Esse grupo tem peça espelhada, que usa o pivô como espelho. Não mexi.','warn');return}
   edit(function(spec){
     var g=nodeRef(spec,path).n;g.pos=c.clone().applyMatrix4(nodeMat(g)).toArray().map(q4);
@@ -1442,6 +1464,12 @@ function putXf(n,P,R,Sc){
   else if(Sc.every(function(v){return Math.abs(v-Sc[0])<1e-6}))n.escala=q4(Sc[0]);else n.escala=Sc.map(q4);
 }
 function setXf(P,R,Sc,nome){edit(function(spec,r){if(!r)return false;putXf(r.n,P,R,Sc);if(nome)r.n.nome=slug(nome)})}
+/* Posição, giro e escala da peça como estão na spec: tira o lugar que o "distribuir" deu pra primeira cópia */
+function xfDe(o){
+  var l=o.userData.lug,p=o.position.clone(),q=o.quaternion.clone(),s=o.scale.clone();
+  if(l){p.sub(new THREE.Vector3().fromArray(l.p));q.premultiply(new THREE.Quaternion().fromArray(l.q).invert());s.divideScalar(l.e)}
+  return {position:p,quaternion:q,scale:s,rotation:l?new THREE.Euler().setFromQuaternion(q,'XYZ'):o.rotation};
+}
 function eul(o){return [o.rotation.x,o.rotation.y,o.rotation.z].map(function(v){return v*180/Math.PI})}
 var XI=['xName','xp0','xp1','xp2','xr0','xr1','xr2','xs0','xs1','xs2'];
 function fillXf(live){
@@ -1450,7 +1478,7 @@ function fillXf(live){
   fillGroup();
   XI.forEach(function(id){$(id).disabled=!r||lk&&id!=='xName';if(!r)$(id).value=''});
   if(!r)return;
-  var o=live&&tc&&tc.object,n=r.n,pos,rot,sc,rd=function(v){return String(q4(v))};
+  var o=live&&tc&&tc.object&&xfDe(tc.object),n=r.n,pos,rot,sc,rd=function(v){return String(q4(v))};
   if(o){pos=o.position.toArray();rot=eul(o);sc=o.scale.toArray()}
   else{pos=arr3(n.pos,0);rot=arr3(n.rot,0);sc=Array.isArray(n.escala)?arr3(n.escala,1):[1,1,1].map(function(){return num(n.escala,1)})}
   $('xName').value=n.nome||'';
@@ -1497,7 +1525,7 @@ function tickHover(){
   if(k!==HOV){
     wipe(HOVHI);HOV=k;paint(p,[HI.hov],HOVHI);
     var ns=nodesOn(S.spec,p),n=ns.pop();
-    $('hovN').textContent=n.nome+(n.repetir&&n.repetir.n>1?' (×'+n.repetir.n+')':'');$('hovG').textContent=ns.map(function(q){return q.nome}).join(' › ');
+    $('hovN').textContent=n.nome+(copias(n)>1?' (×'+copias(n)+')':'');$('hovG').textContent=ns.map(function(q){return q.nome}).join(' › ');
   }
   var h=$('hov'),r=stage.getBoundingClientRect();h.hidden=false;
   h.style.transform='translate('+Math.max(4,Math.min(e.clientX-r.left+14,r.width-h.offsetWidth-4))+'px,'+Math.max(4,Math.min(e.clientY-r.top+18,r.height-h.offsetHeight-4))+'px)';
@@ -1542,7 +1570,7 @@ function renderTree(){
       tg.className='tchev'+(closed?' shut':'');
       if(g){tg.innerHTML=CHEV;tg.addEventListener('click',function(ev){ev.stopPropagation();if(FOLD[ad])delete FOLD[ad];else FOLD[ad]=true;renderTree()})}
       else{var sw=document.createElement('b');sw.style.background=swatch(m);tg.appendChild(sw)}
-      nm.textContent=nm.title=p.nome||p.tipo;ty.textContent=g?String((p.partes||[]).length):p.tipo+(p.repetir&&p.repetir.n>1?' ×'+p.repetir.n:'');
+      nm.textContent=nm.title=p.nome||p.tipo;ty.textContent=g?String((p.partes||[]).length):p.tipo+(copias(p)>1?' ×'+copias(p):'');
       li.appendChild(tg);li.appendChild(nm);li.appendChild(ty);
       if(p.travado){var lk=document.createElement('button');lk.type='button';lk.className='lk';lk.title='Destravar';lk.setAttribute('aria-label','Destravar '+p.nome);lk.innerHTML=LOCK;lk.addEventListener('click',function(ev){ev.stopPropagation();pickSel(pa);toggleLock()});li.appendChild(lk)}
       li.addEventListener('click',function(ev){if(ev.shiftKey)pickRange(pa);else pickSel(pa,ev.metaKey||ev.ctrlKey)});
@@ -1653,7 +1681,9 @@ if(THREE.TransformControls){
   });
   tc.addEventListener('mouseUp',function(){var o=tc.object;if(!moved)return;moved=false;if(!o||!S.sel)return;
     if(S.rec!=null){recordEnd(o);return}
-    edit(function(spec,r){if(!r)return false;putXf(r.n,o.position.toArray(),eul(o),o.scale.toArray());mates.forEach(function(m){nodeRef(spec,m.p).n.pos=m.o.position.toArray().map(q4)})});
+    var x=xfDe(o),alvo=GIZ==='translate'&&curRef().n.distribuir&&curRef().n.distribuir.alvo;
+    if(alvo!=null&&alvo!==false)log('As cópias ficam sempre sobre "'+alvo+'": pra mudar de lugar, move essa peça.','warn');
+    edit(function(spec,r){if(!r)return false;putXf(r.n,x.position.toArray(),eul(x),x.scale.toArray());mates.forEach(function(m){nodeRef(spec,m.p).n.pos=xfDe(m.o).position.toArray().map(q4)})});
   });
   /* O r128 desenha as setas no eixo da peça mas move no eixo do mundo: em peça girada, a seta Y empurrava em X.
      Mover fica todo no mundo; girar e escalar, todo na peça. */
@@ -1673,6 +1703,7 @@ $('nAdd').addEventListener('click',function(){var t=$('nType').value;
   if(t==='malha')return addNode({nome:'malha_'+(++NC),tipo:'malha',pontos:[[-.16,0,-.1],[.14,0,-.14],[.18,0,.1],[-.1,0,.16],[-.14,.14,.02],[.02,.2,-.06],[.13,.13,.05],[.02,.12,.14]],pos:[0,0,0],material:$('dMat').value||'grafite'});
   if(t==='lamina')return addNode({nome:'lamina_'+(++NC),tipo:'lamina',contorno:[[-.12,.06],[.06,.15],[.13,.08],[.15,0],[.13,-.08],[.06,-.15],[-.12,-.06]],corte:'x',espessura_base:.05,espessura_fio:.002,pos:[0,.2,0],material:'aco'});
   if(t==='decalque')return addNode({nome:'decalque_'+(++NC),tipo:'decalque',tamanho:[.12,0],paleta:{a:'#e8701e',b:'#1c1d21'},pixels:['..aaaa..','.aaaaaa.','aabaabaa','aaaaaaaa','abaaaaba','aabbbbaa','.aaaaaa.','..aaaa..'],pos:[0,.12,0]});
+  if(t==='varredura')return addNode({nome:'varredura_'+(++NC),tipo:'varredura',perfil:[[-.04,0],[0,.04],[.04,0],[0,-.03]],pontos:[[0,.05,0],[0,.22,.06],[0,.32,.2]],escala_perfil:[1,.15],pos:[0,0,0],material:$('dMat').value||'osso'});
   if(t==='cinta')return addNode({nome:'cinta_'+(++NC),tipo:'cinta',tamanho:[.03,.004],pontos:[[-.15,.02,0],[-.08,.12,0],[.08,.12,0],[.15,.02,0]],virada:[0,0,1],pos:[0,0,0],material:$('dMat').value||'tecido'});
   if(t==='massa')return addNode({nome:'massa_'+(++NC),tipo:'massa',fusao:.06,bolas:[[0,0,0,.12],[.13,.05,0,.08]],tubos:[[[0,0,0,.07],[0,-.2,.02,.045]]],pos:[0,.25,0],material:$('dMat').value||'grafite'});
   addNode({nome:t+'_'+(++NC),tipo:t,tamanho:sz.slice(),pos:[0,t==='folhas'?0:(t==='esfera'||t==='toro'?sz[0]:sz[1]/2),0],material:$('dMat').value||'grafite'})});
@@ -1780,7 +1811,7 @@ function renderAnim(){
       pick(gr,'Modo','modo',m.modo==='ida'?'ida':'',[['','Vai e volta'],['ida','Só vai']],function(v){set('modo',v)});
       field('Atraso (s)','atraso',num(m.atraso,0),.1,function(v){set('atraso',v>0?v:null)});
     }
-    if(hit&&hit.repetir&&hit.repetir.n>1&&m.faz!=='pulsar'){var l=document.createElement('label'),k=document.createElement('input');l.className='chk';k.type='checkbox';k.checked=!!m.alternar;k.dataset.f=i+'alt';k.addEventListener('change',function(){set('alternar',k.checked||null)});l.appendChild(k);l.appendChild(document.createTextNode('Inverter uma cópia sim, uma não'));gr.appendChild(l)}
+    if(hit&&copias(hit)>1&&m.faz!=='pulsar'){var l=document.createElement('label'),k=document.createElement('input');l.className='chk';k.type='checkbox';k.checked=!!m.alternar;k.dataset.f=i+'alt';k.addEventListener('change',function(){set('alternar',k.checked||null)});l.appendChild(k);l.appendChild(document.createTextNode('Inverter uma cópia sim, uma não'));gr.appendChild(l)}
     if(hit&&(m.faz==='deslizar'||m.faz==='balancar')){
       var b=document.createElement('button');b.type='button';b.className='btn wide'+(S.rec===i?' rec':'');b.textContent=S.rec===i?'Arraste no 3D (Esc cancela)':'Marcar o fim arrastando';
       b.addEventListener('click',function(){
@@ -1795,6 +1826,7 @@ function renderAnim(){
 }
 /* Soltou a peça no modo "marcar o fim": vira destino do movimento, e a peça volta pro lugar dela */
 function recordEnd(o){
+  o=xfDe(o);
   var i=S.rec;S.rec=null;
   edit(function(spec,r){
     var m=moves(spec)[i];if(!m||!r)return;
@@ -2027,7 +2059,7 @@ async function gptRun(fix){
     var r=await gptCall(task,imgs),d=r.data;
     if(!fix){
       if(!Array.isArray(d.partes)||!d.partes.length)throw {message:'a resposta veio sem peças. Tenta de novo.'};
-      S.sel=null;applySpec({nome:d.nome||'modelo_gpt',analise:d.analise,materiais:d.materiais||{},animacoes:d.animacoes,facetado:d.facetado,variar_cor:d.variar_cor,partes:d.partes},{fit:true});
+      S.sel=null;applySpec(Object.assign({nome:d.nome||'modelo_gpt',analise:d.analise,materiais:d.materiais||{},animacoes:d.animacoes},raizDe(d),{partes:d.partes}),{fit:true});
       G.de=S.spec.nome;G.ref={ask:ask,imgs:refs,falas:[]};drawImgs();
       talk('Pronto: '+S.spec.nome+', '+$('sTris').textContent+' triângulos. Se algo ficou ruim, escreve em Corrigir.','',r.info);
     }else{
