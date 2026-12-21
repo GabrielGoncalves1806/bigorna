@@ -1,7 +1,7 @@
 import { createMcpHandler } from 'mcp-handler';
 import { z } from 'zod';
 import { comToken } from '../../../lib/auth';
-import { corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, textoDaSpec } from '../../../lib/bigorna';
+import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, textoDaSpec } from '../../../lib/bigorna';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -42,8 +42,8 @@ const handler = createMcpHandler(
       description: 'Lista problemas de uma spec sem gerar arquivo: tipo ou material desconhecido, peça flutuando, enterrada ou escondida, escala absurda, triângulos demais.',
       inputSchema: z.object({ spec: spec.optional() }).loose(),
       annotations: { readOnlyHint: true },
-    }, async (a) => tentar(() => {
-      const m = montar(lerSpec(daSpec(a))), problemas = m.problemas();
+    }, async (a) => tentar(async () => {
+      const m = montar(await baixarImagens(lerSpec(daSpec(a)))), problemas = m.problemas();
       return { content: [texto({ ok: !problemas.some((p) => p.nivel === 'erro'), problemas, resumo: m.resumo })] };
     }));
 
@@ -52,8 +52,8 @@ const handler = createMcpHandler(
       description: 'Monta a spec e devolve resumo, problemas e o GLB em base64. Use incluir_glb=false enquanto estiver ajustando, e renderizar_vistas pra ver o resultado.',
       inputSchema: z.object({ spec: spec.optional(), incluir_glb: z.boolean().default(true).describe('false devolve só o resumo e os problemas') }).loose(),
       annotations: { readOnlyHint: true },
-    }, async (a) => tentar(() => {
-      const m = montar(lerSpec(daSpec(a))), problemas = m.problemas(), glb = m.glb(), arquivo = `${m.M.slug(m.resumo.nome)}.glb`;
+    }, async (a) => tentar(async () => {
+      const m = montar(await baixarImagens(lerSpec(daSpec(a)))), problemas = m.problemas(), glb = m.glb(), arquivo = `${m.M.slug(m.resumo.nome)}.glb`;
       const b64 = Math.ceil(glb.length / 3) * 4, cabe = b64 <= LIMITE_B64, r: any = { resumo: m.resumo, problemas, glb: { arquivo, bytes: glb.length } };
       if (a.incluir_glb && !cabe) r.glb.aviso = `O GLB daria ${(b64 / 1e6).toFixed(1)} MB em base64 e a resposta aceita até 4,5 MB. Reduza os triângulos ou divida o modelo em partes.`;
       const content: any[] = [texto(r)];
@@ -69,11 +69,11 @@ const handler = createMcpHandler(
         patch: z.union([z.record(z.string(), z.any()), z.string()]).describe('{"mudar":{"funil":{"pos":[0,1.8,0]}},"remover":["cano"],"adicionar":[{"em":"rolo","partes":[...]}]}; null apaga o campo'),
       }).loose(),
       annotations: { readOnlyHint: true },
-    }, async (a) => tentar(() => {
-      const r = corrigir(lerSpec(daSpec(a)), lerJson(a.patch, 'O patch'));
+    }, async (a) => tentar(async () => {
+      const r = corrigir(lerSpec(daSpec(a)), lerJson(a.patch, 'O patch'));/* a spec devolvida guarda o link; só a montagem do resumo usa a imagem baixada */
       if (!r.mudancas) throw new ErroDeSpec('Nada foi aplicado. ' + r.avisos.join(' '));
       if (!r.spec.partes.length) throw new ErroDeSpec('A correção removeria todas as peças.');
-      const spec = textoDaSpec(r.spec), m = montar(r.spec);
+      const spec = textoDaSpec(r.spec), m = montar(await baixarImagens(structuredClone(r.spec)));
       return { content: [texto({ mudancas: r.mudancas, avisos: r.avisos, resumo: m.resumo, problemas: m.problemas() }), texto(spec)] };
     }));
 
@@ -86,8 +86,8 @@ const handler = createMcpHandler(
         foco: z.string().optional().describe('endereço da peça ou do grupo a enquadrar, como "cracha" ou "grupo/peca"; o que fica na frente dele é cortado'),
       }).loose(),
       annotations: { readOnlyHint: true },
-    }, async (a) => tentar(() => {
-      const m = montar(lerSpec(daSpec(a))), v = m.vistas(a.tamanho, a.foco);
+    }, async (a) => tentar(async () => {
+      const m = montar(await baixarImagens(lerSpec(daSpec(a)))), v = m.vistas(a.tamanho, a.foco);
       return { content: [{ type: 'image', data: Buffer.from(v.png).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, quadro_m: v.quadro_m, regua_m: v.regua_m, ...(a.foco ? { foco: a.foco } : {}) })] };
     }));
 

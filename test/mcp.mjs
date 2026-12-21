@@ -39,6 +39,17 @@ try {
   const fe = await usa('renderizar_vistas', { spec: sofa, foco: 'nao_existe' }); is(fe.isError && /Não achei "nao_existe"/.test(txt(fe)), 'foco que não existe é erro legível', txt(fe));
   const solta = JSON.parse(txt(await usa('validar_spec', { nome: 'solta', partes: [{ nome: 'a', tipo: 'caixa', pos: [0, .1, 0] }] }))); is(solta.resumo.nome === 'solta' && solta.ok, 'aceita a spec sem o envelope {"spec": ...}', solta);
   const vz = await usa('renderizar_vistas', { tamanho: 512 }); is(vz.isError && /Faltou a spec/.test(txt(vz)), 'sem spec nenhuma, o erro explica o formato', txt(vz));
+  { const { createServer: srvHttp } = await import('node:http'), { createRequire } = await import('node:module'), Mo = createRequire(import.meta.url)('../public/motor/bigorna.js').criar(createRequire(import.meta.url)('three'));
+    const g = new Uint8Array(4 * 4 * 4); for (let i = 0; i < 16; i++) g.set(i % 5 ? [232, 112, 30, 255] : [0, 0, 0, 0], i * 4);
+    const png = Buffer.from(Mo.pngBytes(4, 4, g)), img = srvHttp((q, r) => { if (q.url === '/logo.png') { r.writeHead(200, { 'Content-Type': 'image/png' }); r.end(png) } else { r.writeHead(404); r.end() } });
+    await new Promise(r => img.listen(0, '127.0.0.1', r)); const u = `http://127.0.0.1:${img.address().port}`;
+    try {
+      const dec = imagem => ({ nome: 'img', partes: [{ nome: 'placa', tipo: 'caixa', tamanho: [.3, .3, .02], pos: [0, .15, 0] }, { nome: 'logo', tipo: 'decalque', tamanho: [.2, 0], imagem, pos: [0, .15, .0102] }] });
+      const vi = await usa('renderizar_vistas', { spec: dec(u + '/logo.png'), tamanho: 512 }), vj = JSON.parse(txt(vi, 1)); is(vi.content[0].type === 'image' && vj.resumo.pecas === 2, 'decalque com link de PNG: o servidor baixa e monta', vj);
+      const v4 = await usa('validar_spec', { spec: dec(u + '/nao.png') }); is(v4.isError && /respondeu 404/.test(txt(v4)), 'link de imagem quebrado é erro legível', txt(v4));
+      const cr = await usa('criar_modelo', { spec: dec(u + '/logo.png') }), gl = Buffer.from(cr.content[1].resource.blob, 'base64'), js = JSON.parse(gl.subarray(20, 20 + gl.readUInt32LE(12)).toString()); is(js.images?.length === 1 && js.materials.some(m => m.alphaMode === 'MASK'), 'o GLB leva a imagem baixada', js.materials);
+    } finally { img.close() }
+  }
   const f = await fetch(base + '/api/glb', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(sofa) }); is(f.ok && Buffer.from(await f.arrayBuffer()).equals(b), '/api/glb entrega o mesmo arquivo, em binário');
 
   console.log('interface');

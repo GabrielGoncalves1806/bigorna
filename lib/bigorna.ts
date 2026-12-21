@@ -72,6 +72,39 @@ function caixaDe(M: any, spec: Spec, root: any, foco: string) {
   return caixa;
 }
 
+/** Decalque com "imagem" por link: o servidor baixa o PNG e põe no lugar como data URL (o motor só lê bytes que já estão na spec). */
+const LIMITE_IMAGEM = 4_000_000;
+export async function baixarImagens(spec: Spec): Promise<Spec> {
+  const pegos = new Map<string, Promise<string>>();
+  const baixa = async (url: string, peca: string) => {
+    let r: Response;
+    try {
+      r = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'follow' });
+    } catch (e) {
+      throw new ErroDeSpec(`Decalque "${peca}": não consegui baixar ${url} (${(e as Error).name === 'TimeoutError' ? 'demorou mais de 10 s' : (e as Error).message}).`);
+    }
+    if (!r.ok) throw new ErroDeSpec(`Decalque "${peca}": o link ${url} respondeu ${r.status}.`);
+    if (Number(r.headers.get('content-length')) > LIMITE_IMAGEM) throw new ErroDeSpec(`Decalque "${peca}": a imagem passa de 4 MB.`);
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b.length > LIMITE_IMAGEM) throw new ErroDeSpec(`Decalque "${peca}": a imagem passa de 4 MB.`);
+    try { motor().readPng(b, 8); } catch (e) { throw new ErroDeSpec(`Decalque "${peca}": ${(e as Error).message}.`); }
+    return 'data:image/png;base64,' + Buffer.from(b).toString('base64');
+  };
+  const anda = async (l: any[]) => {
+    for (const p of l ?? []) {
+      if (!p || typeof p !== 'object') continue;
+      if (p.tipo === 'grupo') await anda(p.partes);
+      else if (p.tipo === 'decalque' && typeof p.imagem === 'string' && /^https?:\/\//i.test(p.imagem.trim())) {
+        const url = p.imagem.trim();
+        if (!pegos.has(url)) pegos.set(url, baixa(url, p.nome ?? 'decalque'));
+        p.imagem = await pegos.get(url);
+      }
+    }
+  };
+  await anda(spec.partes);
+  return spec;
+}
+
 export function corrigir(spec: Spec, patch: any) {
   const M = motor();
   if (!M.isPatch(patch)) throw new ErroDeSpec('O patch precisa de "mudar", "remover", "adicionar", "materiais" ou "animacoes".');

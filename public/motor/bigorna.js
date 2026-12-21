@@ -400,8 +400,15 @@ function strapGeo(p,w,e){
    A IA consegue escrever isso sem gerar bytes de imagem, e vira textura comum no GLB. */
 var DECAL={};
 function decalTex(p){
+  if(p.imagem!=null){
+    var src=String(p.imagem).trim();if(/^https?:/i.test(src))throw new Error('decalque: imagem por link só é baixada pelo servidor MCP; aqui cole o PNG como data:image/png;base64,...');
+    if(DECAL[src])return DECAL[src];var im=readPng(fromB64(src),512),px0=new Uint8Array(im.w*im.h*4);
+    for(var yy=0;yy<im.h;yy++)px0.set(im.rgba.subarray(yy*im.w*4,(yy+1)*im.w*4),(im.h-1-yy)*im.w*4);/* textura começa embaixo */
+    var t0=new THREE.DataTexture(px0,im.w,im.h,THREE.RGBAFormat);t0.encoding=THREE.sRGBEncoding;t0.magFilter=t0.minFilter=p.nitido?THREE.NearestFilter:THREE.LinearFilter;t0.needsUpdate=true;
+    return DECAL[src]={t:t0,w:im.w,h:im.h};
+  }
   var pal=p.paleta&&typeof p.paleta==='object'?p.paleta:{},L=Array.isArray(p.pixels)?p.pixels.map(String):[];
-  if(!L.length)throw new Error('decalque precisa de "pixels": lista de linhas de texto, uma letra por pixel');
+  if(!L.length)throw new Error('decalque precisa de "imagem" (PNG) ou de "pixels": lista de linhas de texto, uma letra por pixel');
   var h=L.length,w=Math.max.apply(null,L.map(function(l){return l.length}));
   if(w>128||h>128)throw new Error('decalque aceita até 128 x 128 pixels (veio '+w+' x '+h+')');
   var cor={};Object.keys(pal).forEach(function(k){var c=parseHex(String(pal[k]));if(!c)throw new Error('decalque: cor "'+pal[k]+'" da letra "'+k+'" é inválida');var h=c.hex;cor[k.charAt(0)]=[parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16),Math.round(c.a*255)]});
@@ -1172,6 +1179,80 @@ function toFbx(root){
 
 
 /* PNG sem compressão por padrão; no Node dá pra passar um deflate de verdade */
+/* ---------- PNG de entrada (decalque com "imagem"): leitura síncrona, igual no navegador e no servidor ---------- */
+/* base64 sem depender de atob/Buffer */
+function fromB64(t){
+  t=String(t).replace(/^data:[^,]*,/,'').replace(/[^A-Za-z0-9+/_-]/g,'');var A='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',M={};for(var i=0;i<64;i++)M[A.charAt(i)]=i;M['-']=62;M['_']=63;
+  var n=Math.floor(t.length*3/4),o=new Uint8Array(n),k=0,b=0,c=0;
+  for(i=0;i<t.length;i++){b=b<<6|M[t.charAt(i)];c+=6;if(c>=8){c-=8;if(k<n)o[k++]=b>>c&255}}
+  return o.subarray(0,k);
+}
+/* inflate (RFC 1951) no estilo do tinf: pequeno e síncrono; o navegador só tem descompressão assíncrona */
+var INF=(function(){
+  var LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
+    DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],
+    CL=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  function tree(L,n){var t={c:new Uint16Array(16),s:new Uint16Array(n)},of=new Uint16Array(16),i,sum=0;for(i=0;i<n;i++)t.c[L[i]]++;t.c[0]=0;for(i=0;i<16;i++){of[i]=sum;sum+=t.c[i]}for(i=0;i<n;i++)if(L[i])t.s[of[L[i]]++]=i;return t}
+  var fl=new Uint8Array(288),fd=new Uint8Array(30),i;for(i=0;i<144;i++)fl[i]=8;for(;i<256;i++)fl[i]=9;for(;i<280;i++)fl[i]=7;for(;i<288;i++)fl[i]=8;fd.fill(5);
+  var FL=tree(fl,288),FD=tree(fd,30);
+  return function(src,cap){
+    var pos=0,tag=0,bc=0,out=new Uint8Array(Math.max(1024,cap||src.length*4)),op=0;
+    function bit(){if(!bc){if(pos>=src.length)throw new Error('PNG cortado no meio');tag=src[pos++];bc=8}var b=tag&1;tag>>>=1;bc--;return b}
+    function bits(n,base){var v=0;for(var k=0;k<n;k++)v|=bit()<<k;return v+base}
+    function sym(t){var sum=0,cur=0,len=0;do{cur=2*cur+bit();if(++len>15)throw new Error('PNG com dados comprimidos inválidos');sum+=t.c[len];cur-=t.c[len]}while(cur>=0);return t.s[sum+cur]}
+    function room(n){if(op+n<=out.length)return;var o2=new Uint8Array(Math.max(out.length*2,op+n));o2.set(out.subarray(0,op));out=o2}
+    var fim;
+    do{
+      fim=bit();var tipo=bits(2,0);
+      if(tipo===0){bc=0;var len=src[pos]|src[pos+1]<<8;pos+=4;if(pos+len>src.length)throw new Error('PNG cortado no meio');room(len);out.set(src.subarray(pos,pos+len),op);op+=len;pos+=len;continue}
+      var lt,dt;
+      if(tipo===1){lt=FL;dt=FD}
+      else if(tipo===2){
+        var hl=bits(5,257),hd=bits(5,1),hc=bits(4,4),cl=new Uint8Array(19),k;for(k=0;k<hc;k++)cl[CL[k]]=bits(3,0);
+        var ct=tree(cl,19),L=new Uint8Array(hl+hd);
+        for(k=0;k<hl+hd;){var s=sym(ct);if(s<16)L[k++]=s;else{var r,v=0;if(s===16){if(!k)throw new Error('PNG com dados comprimidos inválidos');v=L[k-1];r=bits(2,3)}else if(s===17)r=bits(3,3);else r=bits(7,11);while(r--)L[k++]=v}}
+        lt=tree(L.subarray(0,hl),hl);dt=tree(L.subarray(hl),hd);
+      }else throw new Error('PNG com dados comprimidos inválidos');
+      for(;;){
+        var c=sym(lt);if(c<256){room(1);out[op++]=c;continue}if(c===256)break;
+        c-=257;var n=bits(LE[c],LB[c]),d=sym(dt),dist=bits(DE[d],DB[d]);if(dist>op)throw new Error('PNG com dados comprimidos inválidos');
+        room(n);for(var q=0;q<n;q++,op++)out[op]=out[op-dist];
+      }
+    }while(!fim);
+    return out.subarray(0,op);
+  };
+})();
+/* PNG -> {w,h,rgba} (linha 0 = topo). Todos os tipos de cor, 1 a 16 bits, os 5 filtros, paleta com tRNS. Grande demais é reduzido pra caber em "max". */
+function readPng(u,max){
+  var S=[137,80,78,71,13,10,26,10];if(u.length<8||S.some(function(v,i){return u[i]!==v}))throw new Error(u[0]===0xff&&u[1]===0xd8?'a imagem é JPG; o decalque só lê PNG (converta antes)':'a imagem não é um PNG');
+  var p=8,w=0,h=0,bd=0,ct=0,il=0,pal=null,trn=null,ids=[],tot=0,be=function(i){return (u[i]<<24|u[i+1]<<16|u[i+2]<<8|u[i+3])>>>0};
+  while(p+8<=u.length){var n=be(p),ty=String.fromCharCode(u[p+4],u[p+5],u[p+6],u[p+7]),d=u.subarray(p+8,p+8+n);
+    if(ty==='IHDR'){w=be(p+8);h=be(p+12);bd=d[8];ct=d[9];il=d[12]}else if(ty==='PLTE')pal=d;else if(ty==='tRNS')trn=d;else if(ty==='IDAT'){ids.push(d);tot+=n}else if(ty==='IEND')break;p+=12+n}
+  if(!w||!h)throw new Error('PNG sem cabeçalho');if(il)throw new Error('PNG entrelaçado (interlaced) não é aceito: salve sem entrelaçar');
+  if(w*h>4096*4096)throw new Error('PNG grande demais ('+w+'x'+h+')');
+  var ch={0:1,2:3,3:1,4:2,6:4}[ct];if(!ch)throw new Error('PNG com tipo de cor desconhecido');
+  var z=new Uint8Array(tot),o=0;ids.forEach(function(d){z.set(d,o);o+=d.length});
+  var rb=Math.ceil(w*ch*bd/8),bpp=Math.max(1,ch*bd/8),raw=INF(z.subarray(2),(rb+1)*h),img=new Uint8Array(rb*h),y,x,i;
+  if(raw.length<(rb+1)*h)throw new Error('PNG cortado no meio');
+  for(y=0;y<h;y++){var f=raw[y*(rb+1)],a=raw.subarray(y*(rb+1)+1,(y+1)*(rb+1)),r=y*rb;
+    for(i=0;i<rb;i++){var L=i>=bpp?img[r+i-bpp]:0,U=y?img[r-rb+i]:0,C=y&&i>=bpp?img[r-rb+i-bpp]:0,v=a[i];
+      if(f===1)v+=L;else if(f===2)v+=U;else if(f===3)v+=(L+U)>>1;else if(f===4){var pp=L+U-C,pa=Math.abs(pp-L),pb=Math.abs(pp-U),pc=Math.abs(pp-C);v+=pa<=pb&&pa<=pc?L:pb<=pc?U:C}else if(f!==0)throw new Error('PNG com filtro desconhecido');
+      img[r+i]=v&255}}
+  var smp=function(y,k){if(bd===8)return img[y*rb+k];if(bd===16)return img[y*rb+k*2];var per=8/bd,b=img[y*rb+Math.floor(k/per)];return b>>(8-bd*(k%per+1))&((1<<bd)-1)},
+    esc=bd<8?255/((1<<bd)-1):1,rgba=new Uint8Array(w*h*4),tk=trn&&ct===0?[trn[bd===16?0:1]]:trn&&ct===2?[trn[bd===16?0:1],trn[bd===16?2:3],trn[bd===16?4:5]]:null;
+  for(y=0;y<h;y++)for(x=0;x<w;x++){var q=(y*w+x)*4,R,G,B,Al=255;
+    if(ct===3){var ix=smp(y,x);R=pal?pal[ix*3]:0;G=pal?pal[ix*3+1]:0;B=pal?pal[ix*3+2]:0;if(trn&&ix<trn.length)Al=trn[ix]}
+    else if(ct===0||ct===4){R=G=B=Math.round(smp(y,x*ch)*esc);if(ct===4)Al=smp(y,x*ch+1);else if(tk&&smp(y,x)===tk[0])Al=0}
+    else{R=smp(y,x*ch);G=smp(y,x*ch+1);B=smp(y,x*ch+2);if(ct===6)Al=smp(y,x*ch+3);else if(tk&&R===tk[0]&&G===tk[1]&&B===tk[2])Al=0}
+    rgba[q]=R;rgba[q+1]=G;rgba[q+2]=B;rgba[q+3]=Al}
+  /* reduz pela média das áreas, sem mudar a proporção */
+  var m=Math.max(w,h);if(max&&m>max){var k=m/max,W=Math.max(1,Math.round(w/k)),H=Math.max(1,Math.round(h/k)),o2=new Uint8Array(W*H*4);
+    for(y=0;y<H;y++)for(x=0;x<W;x++){var y0=Math.floor(y*h/H),y1=Math.max(y0+1,Math.floor((y+1)*h/H)),x0=Math.floor(x*w/W),x1=Math.max(x0+1,Math.floor((x+1)*w/W)),acc=[0,0,0,0],cnt=0;
+      for(var yy=y0;yy<y1;yy++)for(var xx=x0;xx<x1;xx++){var s=(yy*w+xx)*4,al=rgba[s+3];acc[0]+=rgba[s]*al;acc[1]+=rgba[s+1]*al;acc[2]+=rgba[s+2]*al;acc[3]+=al;cnt++}
+      var t=(y*W+x)*4;if(acc[3]){o2[t]=Math.round(acc[0]/acc[3]);o2[t+1]=Math.round(acc[1]/acc[3]);o2[t+2]=Math.round(acc[2]/acc[3])}o2[t+3]=Math.round(acc[3]/cnt)}
+    return {w:W,h:H,rgba:o2,orig:[w,h]}}
+  return {w:w,h:h,rgba:rgba,orig:[w,h]};
+}
 function pngBytes(w,h,rgba,deflate){
   var raw=new Uint8Array((w*4+1)*h),y;for(y=0;y<h;y++)raw.set(rgba.subarray(y*w*4,(y+1)*w*4),y*(w*4+1)+1);
   var z;
@@ -1246,7 +1327,7 @@ function toGlb(root,clips){
   return out;
 }
 
-return {FAZ:FAZ,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
+return {FAZ:FAZ,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
 }
 return {criar:criar};
 });

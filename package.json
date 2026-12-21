@@ -5,7 +5,7 @@
   "scripts": {
     "start": "next dev -p 5180",
     "build": "next build",
-    "test": "node test/motor.mjs && node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/gpt.mjs && node test/pasta.mjs && node test/export.mjs && node test/export.mjs --stub && npm run test:mcp",
+    "test": "node test/motor.mjs && node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/png.mjs && node test/gpt.mjs && node test/pasta.mjs && node test/export.mjs && node test/export.mjs --stub && npm run test:mcp",
     "test:mcp": "next build && node test/mcp.mjs"
   },
   "devDependencies": {
