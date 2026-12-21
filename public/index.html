@@ -485,6 +485,8 @@ var S={spec:null,kind:null,curName:'',curObj:null,refs:{frente:null,lado:null,to
 var stage=$('stage');
 /* Mesma curva das vistas do MCP (motor/vistas.js): ACES no brilho, não em cada canal, pra creme e osso não estourarem em branco nem virarem cinza */
 THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }','vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float y = dot( color, vec3( .2126, .7152, .0722 ) ); return y > 0. ? color * ( y * ( 2.51 * y + .03 ) / ( y * ( 2.43 * y + .59 ) + .14 ) / y ) : color; }');
+/* O reflexo do estúdio vale na medida do metal de CADA pixel: tinta com risco de metal não pode refletir inteira */
+THREE.ShaderChunk.lights_fragment_maps=THREE.ShaderChunk.lights_fragment_maps.replace(/(iblIrradiance|radiance|clearcoatRadiance) \+= (getLightProbeIndirect\w+\([^;]*\));/g,'$1 += metalnessFactor * $2;');
 function tomDeLuz(r){r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.CustomToneMapping;return r}
 var renderer=tomDeLuz(new THREE.WebGLRenderer({antialias:true}));
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -512,7 +514,7 @@ function studioEnv(R){
 }
 var ENV=studioEnv(renderer);scene.environment=ENV;
 /* só metal recebe o reflexo: o resto fica com a luz de sempre */
-function envOn(root){root.traverse(function(o){if(o.isMesh)[].concat(o.material).forEach(function(m){if(m.metalness!=null)m.envMapIntensity=m.metalness})})}
+function envOn(root){root.traverse(function(o){if(o.isMesh)[].concat(o.material).forEach(function(m){if(m.metalness!=null)m.envMapIntensity=1})})}
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 function applyTheme(){
   var st=cssVar('--stage')||'#1c2226';

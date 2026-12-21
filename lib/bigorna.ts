@@ -153,6 +153,7 @@ export function recursos(spec: Spec): string[] {
   };
   anda([spec, ...spec.partes]);
   if (Object.values(spec.materiais ?? {}).some((m: any) => m?.textura)) r.add('textura');
+  if (Object.values(spec.materiais ?? {}).some((m: any) => m?.arranhoes)) r.add('arranhoes');
   if (Object.keys(spec.animacoes ?? {}).length) r.add('animacoes');
   return [...r];
 }

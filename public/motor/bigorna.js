@@ -70,6 +70,14 @@ function defineMat(key,d,warns){
     else if(!img&&!TEXTURAS[tt])warns.push('Material "'+key+'": textura "'+tt+'" não existe; tem '+Object.keys(TEXTURAS).join(', ')+' ou um PNG.');
     else{o.tx={tipo:tt,img:img,escala:Math.max(img||!TEXTURAS[tt].cel?.005:.0005,num(po.escala!=null?po.escala:d.escala_textura,img?.5:TEXTURAS[tt].escala))*(img?1:TEXTURAS[tt].cel||1),forca:clamp01(num(po.forca!=null?po.forca:d.forca_textura,.6)),giro:num(po.giro!=null?po.giro:d.giro_textura,0)%180===90,semente:num(po.semente,91),auto:tt==='veio'&&po.giro==null&&d.giro_textura==null,relevo:clamp01(num(po.relevo!=null?po.relevo:d.relevo,img?0:TEXTURAS[tt].rel))};if(img&&d.cor==null&&!base)PAL[key]='#ffffff'}
   }
+  if(d.arranhoes!=null){
+    var ar=d.arranhoes,ao=ar&&typeof ar==='object'?ar:{quantidade:ar},qt=ao.quantidade==null||ao.quantidade===true?.5:ao.quantidade===false?0:Number(ao.quantidade),ac=ao.cor!=null?parseHex(ao.cor):null;
+    if(!isFinite(qt)){warns.push('Material "'+key+'": "arranhoes" inválido, usei 0.5. Use true, 0 a 1 ou {"quantidade":0.5,"cor":"#b8bcc2","metalico":0.9,"semente":3}.');qt=.5}
+    if(ao.cor!=null&&!ac)warns.push('Material "'+key+'": cor dos arranhões "'+ao.cor+'" inválida, usei a automática.');
+    var tb=o.tx||{tipo:'liso',img:false,escala:Math.max(.005,num(d.escala_textura,LISO.escala)),forca:0,giro:false,semente:91,auto:false,relevo:0},rl=d.textura&&d.textura.relevo!=null?d.textura.relevo:d.relevo;
+    if(clamp01(qt)>0)o.tx=Object.assign({},tb,{arr:{q:clamp01(qt),cor:ac?ac.hex:null,m:ao.metalico!=null?clamp01(num(ao.metalico,0)):null,semente:num(ao.semente,tb.semente),fundo:.004*clamp01(num(rl,.5))}});
+    else if(o.tx){if(o.tx.tipo==='liso')delete o.tx;else{o.tx=Object.assign({},o.tx);delete o.tx.arr}}
+  }
   if(d.tipo==='pbr'){o.pbr={texturas:d.texturas||{},repeticao:d.repeticao||[1,1]};if(!PBR_HOOK)warns.push('Material "'+key+'": texturas PBR ainda não são importadas; usei só cor/rugosidade/metalico.')}
   MATDEF[key]=o;Object.keys(MATS).forEach(function(id){if(id===key||id.indexOf(key+'~')===0)delete MATS[id]});return key;
 }
@@ -792,35 +800,68 @@ var TEXTURAS={
   pixel:{escala:.02,cel:16,fundo:.02,rel:0,f:function(R){var g=[];for(var i=0;i<256;i++)g.push(.18+.72*R());return function(u,v){return g[Math.floor(v*16)%16*16+Math.floor(u*16)%16]}}},/* aqui a escala é a de UM pixel; o desenho tem 16x16 */
   desgaste:{escala:.4,fundo:.012,rel:.5,br:function(d){return d>.25?.15+.3*d:-.06},me:function(d){return d>.25?1-.35*Math.min(1,d*1.2):1},f:function(R){var a=perNoise(4,R),b=perNoise(16,R),c=perNoise(48,R);return function(u,v){var n=a(u,v)*.55+b(u,v)*.3+c(u,v)*.15;return n>.62?.25+.75*Math.min(1,(n-.62)*3.2):.18*n}}}
 };
+/* base lisa pra material que só tem arranhão */
+var LISO={escala:.5,fundo:0,f:function(){return function(){return 0}},br:function(){return 0}};
+/* Arranhões: riscos finos e curtos, com alguns fundos e compridos, em bandos que correm mais ou menos juntos. 0..1 por pixel, emenda nas bordas. */
+function riscos(W,H,q,seed){
+  var S=new Float32Array(W*H),R=rng(seed+17),n=Math.round(6+q*q*170+q*70),dir=0,bx=0,by=0,e=W/512;
+  for(var i=0;i<n;i++){
+    if(i%5===0){dir=R()*Math.PI;bx=R()*W;by=R()*H}/* cada bando de 5 tem seu lugar e sua direção */
+    var fundo=i%11===3,solto=R()<.3,a=solto?R()*Math.PI:dir+(R()-.5)*.35,c=(fundo?.18+.3*R():.05+.25*R()*R()+.05*R())*W,x=solto?R()*W:bx+(R()-.5)*W*.22,y=solto?R()*H:by+(R()-.5)*H*.22,
+      larg=(fundo?.9+.9*R():.5+.35*R())*Math.max(.6,e),alt=fundo?.75+.25*R():.15+.45*R(),curva=(R()-.5)*(fundo?.25:.6)/c,passos=Math.ceil(c*2);
+    for(var k=0;k<=passos;k++){
+      var t=k/passos,l=larg*Math.min(1,.25+4*Math.min(t,1-t)),v=alt*Math.min(1,6*Math.min(t,1-t)+.1),r=Math.ceil(l+1),X=Math.floor(x),Y=Math.floor(y);/* afina nas pontas */
+      for(var dy=-r;dy<=r;dy++)for(var dx=-r;dx<=r;dx++){
+        var d=Math.hypot(X+dx+.5-x,Y+dy+.5-y),z=v*clamp01(l+.5-d);if(z<=0)continue;
+        var o=((Y+dy)%H+H)%H*W+((X+dx)%W+W)%W;if(z>S[o])S[o]=z;
+      }
+      x+=Math.cos(a)*.5;y+=Math.sin(a)*.5;a+=curva*.5;
+    }
+  }
+  return S;
+}
+/* Cor automática do risco: mais clara que o material, ou mais escura se ele já é quase branco */
+function corRisco(hex){var c=new THREE.Color(hex),l=.3*c.r+.59*c.g+.11*c.b;if(l>.72)c.multiplyScalar(.6);else c.lerp(new THREE.Color(1,1,1),.38);return c.convertSRGBToLinear()}
 var TXC={};
 function texDados(px,W,H,srgb){
   var t=new THREE.DataTexture(px,W,H,THREE.RGBAFormat);if(srgb)t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;
   var pot=!(W&W-1)&&!(H&H-1);t.generateMipmaps=pot;t.minFilter=pot?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.anisotropy=4;t.needsUpdate=true;return t;
 }
 /* Três mapas da mesma receita: cor, relevo (normal) e brilho (G = áspero, B = metal). O fundo do rejunte cai no mesmo lugar nos três. */
-function textureTex(tx,stain,cells,asp){
-  var teto=Math.min(1,asp+.35);/* o material fica com o áspero máximo, e o mapa só abaixa */
-  var key=JSON.stringify([tx.img?tx.tipo.length+':'+tx.tipo.slice(-64)+tx.tipo.slice(64,128):tx.tipo,tx.forca,tx.giro,tx.semente,tx.relevo,Math.round((stain||0)*20),cells||0,asp]);if(TXC[key])return TXC[key];
-  var W=256,H=256,px,im=null,T=tx.img?null:TEXTURAS[tx.tipo];
+function textureTex(tx,stain,cells,asp,cor,met){
+  var ar=tx.arr,teto=Math.min(1,asp+.35);/* o material fica com o áspero máximo, e o mapa só abaixa */
+  var key=JSON.stringify([tx.img?tx.tipo.length+':'+tx.tipo.slice(-64)+tx.tipo.slice(64,128):tx.tipo,tx.forca,tx.giro,tx.semente,tx.relevo,Math.round((stain||0)*20),cells||0,asp].concat(ar?[ar,cor.getHexString(),met]:[]));if(TXC[key])return TXC[key];
+  var W=256,H=256,px,im=null,T=tx.img?null:TEXTURAS[tx.tipo]||LISO;
+  if(ar&&!tx.img)W=H=512;/* risco é fino: em 256 vira borrão */
   if(tx.img){im=readPng(fromB64(tx.tipo),512);W=im.w;H=im.h}
   px=new Uint8Array(W*H*4);
   var f=T&&T.f(rng(tx.semente)),fh=T&&T.h&&T.h(rng(tx.semente)),R=rng(41),sn=stain?[perNoise(cells,R),perNoise(cells*2,R),perNoise(cells*4,R)]:null,s8=function(v){v=clamp01(v);return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055))},l8=function(b){return Math.pow(b/255,2.2)},
-    A=new Float32Array(W*H),B=T&&T.br?new Uint8Array(W*H*4):null;
+    A=new Float32Array(W*H),B=T&&T.br||ar?new Uint8Array(W*H*4):null;
+  /* O mapa só escurece a cor do material. Pra caber risco mais claro que a tinta (ou metal embaixo dela), o material fica com o maior dos dois e o mapa desce até cada um. */
+  var S=ar&&riscos(W,H,ar.q,ar.semente),cr=ar&&(ar.cor?lin(ar.cor):corRisco('#'+cor.clone().convertLinearToSRGB().getHexString())),mr=ar&&(ar.m==null?met:ar.m),mt=ar&&Math.max(met,mr),ct=ar&&{r:Math.max(cor.r,cr.r,1e-4),g:Math.max(cor.g,cr.g,1e-4),b:Math.max(cor.b,cr.b,1e-4)},
+    ra=ar&&(ar.m>=.5?.35:asp<.45?asp+.25:asp-.2);/* polido fica fosco no risco, fosco fica liso */
   for(var y=0;y<H;y++)for(var x=0;x<W;x++){
     var u=(x+.5)/W,v=(y+.5)/H,o=(y*W+x)*4,r,g,b,k=1;
     if(sn){var nn=sn[0](u,v)*.55+sn[1](u,v)*.3+sn[2](u,v)*.15,d=clamp01((nn-.38)*1.9);k=1-stain*(.25+.9*d*d)}
     if(im){var q=((H-1-y)*W+x)*4;r=l8(im.rgba[q])*k;g=l8(im.rgba[q+1])*k;b=l8(im.rgba[q+2])*k;A[y*W+x]=.3*r+.6*g+.1*b}
     else{var p=tx.giro?[v,u]:[u,v],e=clamp01(f(p[0],p[1])),L=(1-tx.forca*e)*k;r=g=b=L;A[y*W+x]=fh?fh(p[0],p[1]):1-e;
-      if(B){B[o]=255;B[o+1]=Math.round(255*Math.max(.05,Math.min(1,(asp+T.br(e)+.25*(1-k))/teto)));B[o+2]=Math.round(255*(T.me?T.me(e):1)*(.4+.6*k));B[o+3]=255}}
+      if(B){B[o]=255;B[o+1]=Math.round(255*Math.max(.05,Math.min(1,(asp+(T.br?T.br(e):0)+.25*(1-k))/teto)));B[o+2]=Math.round(255*(T.me?T.me(e):1)*(.4+.6*k));B[o+3]=255}}
+    if(ar){
+      var w=Math.min(1,S[y*W+x]*1.15),ba=T?B[o+1]/255*teto:asp,bm=T?B[o+2]/255*met:met,mi=function(p,q){return p+(q-p)*w};
+      r=mi(r*cor.r,cr.r*k)/ct.r;g=mi(g*cor.g,cr.g*k)/ct.g;b=mi(b*cor.b,cr.b*k)/ct.b;
+      B[o]=255;B[o+1]=Math.round(255*Math.max(.05,Math.min(1,mi(ba,ra)/teto)));B[o+2]=Math.round(255*(mt?mi(bm,mr)/mt:1));B[o+3]=255;
+    }
     px[o]=s8(r);px[o+1]=s8(g);px[o+2]=s8(b);px[o+3]=255;
   }
   var N=null,fu=tx.relevo*2*(T?T.fundo:.03);
+  /* junta o relevo da receita com o fundo do risco, já na medida final */
+  if(ar&&ar.fundo){for(y=0;y<W*H;y++)A[y]=A[y]*fu-S[y]*ar.fundo;fu=1}
   if(fu>0){N=new Uint8Array(W*H*4);
     for(y=0;y<H;y++)for(x=0;x<W;x++){
       var at=function(a,b){return A[((b+H)%H)*W+(a+W)%W]},nx=-(at(x+1,y)-at(x-1,y))*W/2*fu,ny=-(at(x,y+1)-at(x,y-1))*H/2*fu,l=1/Math.sqrt(nx*nx+ny*ny+1),z=(y*W+x)*4;
       N[z]=Math.round((nx*l*.5+.5)*255);N[z+1]=Math.round((ny*l*.5+.5)*255);N[z+2]=Math.round((l*.5+.5)*255);N[z+3]=255;
     }}
-  return TXC[key]={cor:texDados(px,W,H,true),relevo:N&&texDados(N,W,H),brilho:B&&texDados(B,W,H),teto:teto};
+  return TXC[key]={cor:texDados(px,W,H,true),relevo:N&&texDados(N,W,H),brilho:B&&texDados(B,W,H),teto:teto,cor0:ct,metal:mt};
 }
 /* Encaixa a textura na forma. 1 volta = "esc" metros. Devolve a geometria com uv.
    - quem segue um caminho (varredura, tubo, tronco, toro, fita) traz "uvm" = [ao longo, volta total se fecha, em torno 0..1, perímetro]; perímetro 0 = em torno já em metros; -1 = tampa
@@ -865,11 +906,12 @@ var ENROLA={cilindro:'cil',cone:'cil',aneis:'cil',esfera:'cil'};
 function encaixar(m,esc,seed,modo,auto){var g=m.geometry;m.geometry=mapear(g,esc,seed,modo,auto);if(g.index)g.dispose();m.userData.veste=['uv',esc,seed,modo||'plano',!!auto]}
 /* veste a malha com a textura do material; manchas da peça entram na mesma textura (o GLB só leva uma textura de cor) */
 function textureMesh(m,tx,stain,stainSize,seed,modo){
-  var k=m.material.name,cells=stain?Math.max(1,Math.min(16,Math.round(tx.escala/Math.max(.002,stainSize)))):0,t=textureTex(tx,stain,cells,m.material.roughness),id=k+'~tx'+t.cor.uuid;
+  var k=m.material.name,cells=stain?Math.max(1,Math.min(16,Math.round(tx.escala/Math.max(.002,stainSize)))):0,t=textureTex(tx,stain,cells,m.material.roughness,m.material.color,m.material.metalness),id=k+'~tx'+t.cor.uuid;
   if(!m.userData.veste||!m.geometry.attributes.uv)encaixar(m,tx.escala,seed,modo,tx.auto);
   if(!MATS[id]){
     var n=MATS[id]=m.material.clone();n.name=k;n.map=t.cor;if(t.relevo)n.normalMap=t.relevo;
     if(t.brilho){n.roughnessMap=n.metalnessMap=t.brilho;n.roughness=t.teto}
+    if(t.cor0){n.userData.corLisa={r:n.color.r,g:n.color.g,b:n.color.b};n.color.setRGB(t.cor0.r,t.cor0.g,t.cor0.b);n.metalness=t.metal}/* o FBX vai sem textura: leva a cor da tinta */
   }
   m.material=MATS[id];
 }
@@ -1714,10 +1756,10 @@ function toFbx(root){
       objs.push(['Material',[L(mid),cls(m.name,'Material'),T('')],[
         ['Version',[I(102)]],['ShadingModel',[T('Phong')]],['MultiLayer',[I(0)]],
         ['Properties70',[],[
-          pCol('DiffuseColor',m.color),pNum('DiffuseFactor',1),
+          pCol('DiffuseColor',m.userData.corLisa||m.color),pNum('DiffuseFactor',1),
           pCol('EmissiveColor',m.userData.corFbx||m.emissive||{r:0,g:0,b:0}),pNum('EmissiveFactor',m.emissive&&m.emissive.getHex()?m.emissiveIntensity*(m.userData.brilho||1):0),
           pCol('TransparentColor',al<1&&al>0?m.color:{r:k,g:k,b:k}),pNum('TransparencyFactor',k),pNum('Opacity',al),
-          pNum('Shininess',sh),pNum('ShininessExponent',sh),pCol('ReflectionColor',m.color),pNum('ReflectionFactor',m.metalness||0)
+          pNum('Shininess',sh),pNum('ShininessExponent',sh),pCol('ReflectionColor',m.userData.corLisa||m.color),pNum('ReflectionFactor',m.metalness||0)
         ]]]]);
     }
     link(mats[m.uuid],pid);return true;
