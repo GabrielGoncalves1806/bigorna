@@ -62,7 +62,7 @@ console.log('subtrair e texturas novas');
     partes: [{ nome: 'a', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [0, .2, 0], material: 'osso_pixel' }, { nome: 'b', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [.6, .2, 0], material: 'gasto' }] });
   is(malhas(m).every(o => o.material.map && o.geometry.attributes.uv), 'textura pixel/desgaste veste a peça com UV');
   const g = m.M.toGlb(m.root, []), j = JSON.parse(new TextDecoder().decode(g.subarray(20, 20 + new DataView(g.buffer).getUint32(12, true))));
-  is(j.textures.length === 2, 'e vai pro GLB como textura', j.textures.length);
+  is(j.materials.every(q => q.pbrMetallicRoughness.baseColorTexture) && j.textures.length === 4, 'e vai pro GLB: pixel só com cor, desgaste com cor, relevo e brilho', j.textures.length);
 }
 console.log('casos que já deram errado');
 {
