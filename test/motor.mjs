@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const req = createRequire(import.meta.url), here = dirname(fileURLToPath(import.meta.url)), T = req('three');
 const [Motor, Guia, Validar, Vistas] = ['bigorna', 'guia', 'validar', 'vistas'].map(n => req('../public/motor/' + n + '.js'));
 let fails = 0; const is = (c, m, x) => { if (!c) fails++; console.log((c ? '  ok    ' : '  FALHA ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x))) };
-const monta = (s, M = Motor.criar(T)) => { s = structuredClone(s); const w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s), clips = M.buildClips(s, r.root, r.warns); return { M, s, root: r.root, w: w.concat(r.warns), clips: clips.map(c => c.clip) } };
+const monta = (s, M = Motor.criar(T)) => { s = structuredClone(s); s.sombra ??= 0; /* aqui se mede a forma; a sombra tem teste próprio */ const w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s), clips = M.buildClips(s, r.root, r.warns); return { M, s, root: r.root, w: w.concat(r.warns), clips: clips.map(c => c.clip) } };
 const valida = s => { const m = monta(s); return Validar.criar(T, m.M).validar(m.s, m.root, m.w) };
 const lerGlb = b => { const d = new DataView(b.buffer, b.byteOffset), n = d.getUint32(12, true); return { ok: d.getUint32(0, true) === 0x46546C67 && d.getUint32(4, true) === 2 && d.getUint32(8, true) === b.length, j: JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n))), bin: b.subarray(28 + n) } };
 

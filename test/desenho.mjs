@@ -61,7 +61,7 @@ try {
   if (Motor.criar(T).centrarExtrusoes) {
     console.log('modelos salvos antes');
     const ex = (nome, o) => ({ nome, tipo: 'extrusao', plano: { origem: [.4, .4, .3], normal: [0, 1, 0], u: [1, 0, 0] }, forma: { tipo: 'retangulo', w: .2, h: .1 }, altura: .2, material: 'osso', ...o });
-    const antigo = { nome: 'antigo', partes: [ex('simples'), ex('mexida', { pos: [.1, .2, -.3], rot: [20, 35, 50], escala: [1, 2, .5] }), ex('repetida', { repetir: { n: 3, passo: [.3, 0, 0] } }), ex('espelhada', { espelhar: 'x' }),
+    const antigo = { nome: 'antigo', sombra: 0, partes: [ex('simples'), ex('mexida', { pos: [.1, .2, -.3], rot: [20, 35, 50], escala: [1, 2, .5] }), ex('repetida', { repetir: { n: 3, passo: [.3, 0, 0] } }), ex('espelhada', { espelhar: 'x' }),
       { nome: 'g', tipo: 'grupo', pos: [0, .5, 0], rot: [0, 30, 0], partes: [ex('dentro', { plano: { origem: [0, .1, .5], normal: [0, 0, 1], u: [1, 0, 0] } }), ex('puxada', { altura: -.2 })] }, ex('gira'), ex('presa', { travado: true })], animacoes: { ligada: [{ alvo: 'gira', faz: 'girar', eixo: 'y', voltas: 1, tempo: 2 }] } };
     /* todos os vértices no mundo, na ordem em que saem */
     const pontos = s => { const M = Motor.criar(T), r = M.buildSpec(s), l = []; r.root.updateMatrixWorld(true); r.root.traverse(o => { if (!o.isMesh) return; const q = o.geometry.attributes.position, v = new T.Vector3(); for (let i = 0; i < q.count; i++) l.push(...v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).toArray()) }); return l };

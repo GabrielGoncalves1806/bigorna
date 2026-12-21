@@ -15,7 +15,7 @@ try {
   await (await browser.target().createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: out, eventsEnabled: true });
   await page.goto(pathToFileURL(resolve(here, '../public/index.html')).href, { waitUntil: 'networkidle0' });
   await page.evaluate(() => { const add = THREE.Object3D.prototype.add; THREE.Object3D.prototype.add = function (o) { if (o && o.userData && o.userData.built) window.__root = o; return add.apply(this, arguments) } });
-  const apply = async s => { await page.$eval('#specTxt', (e, v) => { e.value = v }, JSON.stringify(s)); await page.$eval('#bApply', b => b.click()) };
+  const apply = async s => { if (s && typeof s === 'object') s = { sombra: 0, ...s }; await page.$eval('#specTxt', (e, v) => { e.value = v }, JSON.stringify(s)); await page.$eval('#bApply', b => b.click()) };
   const medir = C => page.evaluate(C => {
     const r = {}, seg = (x, y) => Math.min(...C.map((a, i) => { const b = C[(i + 1) % C.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) }));
     const dentro = (x, y) => C.reduce((s, a, i) => { const b = C[(i + C.length - 1) % C.length]; return a[1] > y !== b[1] > y && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !s : s }, false);

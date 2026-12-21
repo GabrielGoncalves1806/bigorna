@@ -1,0 +1,48 @@
+// Sombra nos cantos: escurece no lugar certo, não abre fresta na malha, respeita o teto e chega ligada no Godot.
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = dirname(fileURLToPath(import.meta.url)), req = createRequire(import.meta.url), T = req('three'), [Motor, Vistas, Validar] = ['bigorna', 'vistas', 'validar'].map(n => req('../public/motor/' + n + '.js'));
+let fails = 0; const is = (c, m, x) => { if (!c) fails++; console.log((c ? '  ok    ' : '  FALHA ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x)?.slice(0, 400))) };
+const monta = s => { s = structuredClone(s); const M = Motor.criar(T), w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s); r.root.updateMatrixWorld(true); return { M, s, root: r.root, w: w.concat(r.warns) } };
+/* [x, y, z, sombra 0..1, normal y] de cada vértice, por nome de peça */
+const pontos = (m, nome) => { const l = []; m.root.traverse(o => { if (!o.isMesh || o.name !== nome) return; const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, c = o.geometry.attributes.color, v = new T.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); l.push([v.x, v.y, v.z, c ? c.getX(i) / 255 : 1, n.getY(i)]) } }); return l }, med = l => l.reduce((a, q) => a + q[3], 0) / l.length;
+const cx = (nome, t, pos, o) => ({ nome, tipo: 'caixa', tamanho: t, pos, chanfro: 0, material: 'osso', ...o }), cena = { partes: [cx('piso', [2, .1, 2], [0, .05, 0]), cx('torre', [.4, 1, .4], [0, .6, 0])] };
+
+console.log('onde escurece');
+{ const m = monta(cena), p = pontos(m, 'piso').filter(q => q[4] > .9 && q[1] > .09), d = q => Math.max(Math.abs(q[0]), Math.abs(q[2])), perto = p.filter(q => d(q) > .19 && d(q) < .3), longe = p.filter(q => d(q) > .7);
+  is(perto.length > 8 && med(perto) < med(longe) - .15 && med(longe) > .9, 'o piso escurece em volta da torre e fica limpo longe', [perto.length, perto.length && med(perto), med(longe)]);
+  const t = pontos(m, 'torre').filter(q => Math.abs(q[4]) < .1), pe = t.filter(q => q[1] < .2), alto = t.filter(q => q[1] > .9); is(med(pe) < med(alto) - .15 && med(alto) > .9, 'e a torre escurece no pé', [med(pe), med(alto)]);
+  const so = pontos(monta({ partes: [cx('c', [1, 1, 1], [0, .5, 0])] }), 'c').filter(q => q[4] > .9); is(med(so) > .97, 'topo livre não escurece sozinho', med(so)) }
+
+console.log('malha');
+{ const m = monta({ partes: [cx('a', [1, .1, 1], [0, .05, 0]), { nome: 'b', tipo: 'cilindro', tamanho: [.2, .8], lados: 20, pos: [.1, .5, 0], material: { cor: '#888', textura: 'tijolo' } }, cx('c', [.1, 1, .1], [-.3, .55, .2], { rot: [0, 30, 0], escala: [2, 1, 1], espelhar: 'x' })] }); let aberta = 0, malhas = 0;
+  m.root.traverse(o => { if (!o.isMesh) return; malhas++; const p = o.geometry.attributes.position, I = o.geometry.index ? [...o.geometry.index.array] : [...Array(p.count).keys()], k = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 2e4)).join(), E = {}; for (let i = 0; i < I.length; i += 3) for (let j = 0; j < 3; j++) { const a = k(I[i + j]), b = k(I[i + (j + 1) % 3]); if (a !== b) E[a + '|' + b] = (E[a + '|' + b] || 0) + 1 } if (!Object.keys(E).every(q => E[q.split('|').reverse().join('|')] === E[q])) aberta++ }); is(malhas === 4 && !aberta && m.root.userData.trisSombra > 0, 'dividir não abre fresta', [aberta, m.root.userData.trisSombra]);
+  let uv = 0; m.root.traverse(o => { if (o.isMesh && o.material.map && o.geometry.attributes.uv.count !== o.geometry.attributes.position.count) uv++ }); is(!uv, 'a textura acompanha') }
+{ const muito = monta({ orcamento_triangulos: 500, partes: [{ nome: 'e', tipo: 'esfera', tamanho: [.2], lados: 16, pos: [0, .2, 0], distribuir: { em: 'grade', grade: [12, 1, 4], passo: [.35, 0, .35] } }] }), t = muito.M.countTris(muito.root), ex = muito.root.userData.trisSombra; is(ex <= (t - ex) * .3 + 3000, 'respeita o teto de triângulos', [t, ex]);
+  const l = monta({ orcamento_triangulos: 500, partes: [cx('p', [2, .1, 2], [0, .05, 0]), ...[...Array(12)].map((_, i) => cx('q' + i, [.1, .5, .1], [Math.cos(i) * .7, .3, Math.sin(i) * .7]))] }); is(l.root.userData.trisSombra > 100 && !Validar.criar(T, l.M).validar(l.s, l.root, l.w).some(a => /triângulos/.test(a.texto)), 'e não cobra essa divisão de quem modelou', l.root.userData.trisSombra) }
+
+{ const { default: Mani } = await import('manifold-3d'), W = await Mani(); W.setup(); const s = { partes: [cx('b', [1, 1, 1], [0, .5, 0], { cortar: { tipo: 'caixa', tamanho: [.3, 3, .3], chanfro: 0, material: 'laranja' } }), cx('p', [.2, .2, 2], [.6, .1, 0])] }, M = Motor.criar(T, { manifold: W }); M.ensureNames(s.partes); const r = M.buildSpec(s).root, E = {}; r.updateMatrixWorld(true); let ms = 0; r.traverse(o => { if (!o.isMesh) return; ms++; const p = o.geometry.attributes.position, I = o.geometry.index ? o.geometry.index.array : [...Array(p.count).keys()], v = new T.Vector3(), k = i => v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray().map(q => Math.round(q * 2e4)).join(); for (let i = 0; i < I.length; i += 3) for (let j = 0; j < 3; j++) { const a = k(I[i + j]), b = k(I[i + (j + 1) % 3]); if (a !== b) E[a + '|' + b] = (E[a + '|' + b] || 0) + 1 } }); is(ms === 3 && r.userData.trisSombra > 20 && Object.keys(E).every(q => E[q.split('|').reverse().join('|')] === E[q]), 'nem na emenda entre dois materiais', [ms, r.userData.trisSombra]) }
+
+console.log('desligar e materiais');
+{ const d = monta({ ...cena, sombra: 0 }); let cor = 0; d.root.traverse(o => { if (o.isMesh && (o.geometry.attributes.color || o.material.vertexColors)) cor++ }); is(!cor && d.M.countTris(d.root) === 24, 'sombra 0 deixa a malha intocada', d.M.countTris(d.root)); is(med(pontos(monta({ ...cena, sombra: .3 }), 'piso')) > med(pontos(monta({ ...cena, sombra: 1 }), 'piso')), 'e a força muda o escuro');
+  const v = monta({ partes: [cx('p', [1, .1, 1], [0, .05, 0]), { nome: 'v', tipo: 'vidro', tamanho: [.5, .5, .05], pos: [0, .4, 0] }] }); let vid = 0; v.root.traverse(o => { if (o.isMesh && o.material.transparent && o.material.vertexColors) vid++ }); is(!vid && med(pontos(v, 'p').filter(q => q[4] > .9)) > .97, 'vidro não faz nem recebe sombra', med(pontos(v, 'p').filter(q => q[4] > .9)));
+  const M = Motor.criar(T), pt = M.applyPatch(cena, { sombra: .2 }); is(pt.spec.sombra === .2, 'correção muda a sombra da raiz') }
+{ const lum = s => { const f = Vistas.criar(T).folha(monta({ ...cena, sombra: s }).root, 512); let t = 0; for (let y = 300; y < 480; y++) for (let x = 40; x < 220; x++) { const o = (y * 512 + x) * 4; t += f.rgba[o] } return t / 180 / 180 }; is(lum(1) < lum(0) - 3, 'as vistas do MCP mostram', [lum(1), lum(0)]) }
+
+console.log('no Godot');
+const G = process.env.GODOT || '/Applications/Godot.app/Contents/MacOS/Godot';
+if (!existsSync(G)) console.log('  pulado: Godot não está instalado');
+else { const out = resolve(here, 'out/sombra'); rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true }); const m = monta({ materiais: { pedra_x: { cor: '#888888', textura: 'tijolo' } }, partes: [cx('piso', [2, .1, 2], [0, .05, 0]), cx('torre', [.4, 1, .4], [0, .6, 0], { material: 'pedra_x' })] });
+  writeFileSync(resolve(out, 'm.glb'), m.M.toGlb(m.root, [])); writeFileSync(resolve(out, 'project.godot'), 'config_version=5\n[application]\nconfig/name="t"\n');
+  writeFileSync(resolve(out, 't.gd'), 'extends SceneTree\nfunc _init():\n\tvar n=load("res://m.glb").instantiate()\n\tfor c in n.find_children("*","",true,false):\n\t\tif c is MeshInstance3D:\n\t\t\tvar m=c.mesh.surface_get_material(0); var k=c.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]; var a=1.0\n\t\t\tfor q in k: a=min(a,q.r)\n\t\t\tprint(">>",c.name,"|",m.resource_name,"|",m.vertex_color_use_as_albedo,"|",a<0.8,"|",m.normal_texture!=null)\n\tquit()\n');
+  const roda = a => { try { return execFileSync(G, ['--headless', '--path', out, ...a], { timeout: 45000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } catch (e) { return String(e.stdout || '') } }; roda(['--import']); const r = roda(['-s', 't.gd']).split('\n').filter(l => l.startsWith('>>')); is(r.includes('>>piso|osso|true|true|false') && r.includes('>>torre|pedra_x|true|true|true'), 'chega ligada, com o nome do material limpo e o relevo no lugar', r) }
+console.log('no Blender');
+const B = process.env.BLENDER || '/Applications/Blender.app/Contents/MacOS/Blender';
+if (!existsSync(B)) console.log('  pulado: Blender não está instalado');
+else { const out = resolve(here, 'out/sombra'); mkdirSync(out, { recursive: true }); const m = monta(cena); writeFileSync(resolve(out, 'b.glb'), m.M.toGlb(m.root, []));
+  writeFileSync(resolve(out, 'b.py'), `import bpy\nbpy.ops.import_scene.gltf(filepath=r"${resolve(out, 'b.glb')}")\nfor o in bpy.data.objects:\n  if o.type=='MESH':\n    b=[n for n in o.active_material.node_tree.nodes if n.type=='BSDF_PRINCIPLED'][0]\n    print('>>',o.name,len(o.data.color_attributes)>0,b.inputs['Base Color'].is_linked)\n`);
+  let r = ''; try { r = execFileSync(B, ['-b', '--factory-startup', '-P', resolve(out, 'b.py')], { timeout: 60000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } catch (e) { r = String(e.stdout) } is(/>> piso True True/.test(r) && />> torre True True/.test(r), 'chega ligada na cor do material', r.split('\n').filter(l => l.startsWith('>>'))) }
+console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

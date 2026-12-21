@@ -35,7 +35,7 @@ try {
   });
   await page.goto(pathToFileURL(page0).href, { waitUntil: 'networkidle0' });
   await page.evaluate(() => window.__watch());
-  await page.$eval('#specTxt', (t, v) => { t.value = v }, readFileSync(resolve(here, 'fixture.spec.json'), 'utf8'));
+  await page.$eval('#specTxt', (t, v) => { t.value = v }, JSON.stringify({ sombra: 0, ...JSON.parse(readFileSync(resolve(here, 'fixture.spec.json'), 'utf8')) }));/* sem sombra: aqui se confere forma e cor puras (sombra.mjs cuida do resto) */
   await page.$eval('#bApply', b => b.click());
   expected = await page.evaluate(() => {
     const r = window.__root, res = []; r.updateMatrixWorld(true);

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 const req = createRequire(import.meta.url), T = req('three');
 const [Motor, Guia, Validar] = ['bigorna', 'guia', 'validar'].map(n => req('../public/motor/' + n + '.js'));
 let fails = 0; const is = (c, m, x) => { if (!c) fails++; console.log((c ? '  ok    ' : '  FALHA ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x))) };
-const monta = s => { s = structuredClone(s); const M = Motor.criar(T), w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s); return { M, s, root: r.root, w: w.concat(r.warns) } };
+const monta = s => { s = structuredClone(s); s.sombra ??= 0; /* aqui se mede a forma; a sombra tem teste próprio */ const M = Motor.criar(T), w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s); return { M, s, root: r.root, w: w.concat(r.warns) } };
 const malhas = m => { const l = []; m.root.traverse(o => { if (o.isMesh) l.push(o) }); return l };
 const volume = g => { const p = g.attributes.position, I = g.index ? g.index.array : [...Array(p.count).keys()], v = [0, 1, 2].map(() => new T.Vector3()); let vol = 0; for (let i = 0; i < I.length; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(p, I[i + k])); vol += v[0].dot(v[1].clone().cross(v[2])) / 6 } return vol };
 
