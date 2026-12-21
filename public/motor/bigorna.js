@@ -977,7 +977,7 @@ function deformObject(o,d,seed){
     e0=num(ent[0],0),e1=num(ent[1],0),tor=rad(num(d.torcer,0)),rui=Math.max(0,num(d.ruido,0)),sd=num(d.semente,seed||1);
   noObjeto(o,function(g,box){
     var lo=box.min[ax],tam=Math.max(1e-6,box.max[ax]-lo),C=box.getCenter(new THREE.Vector3());
-    if(e0||e1||tor)g=fatiar(g,ax,lo,tam,Math.max(10,Math.min(36,Math.ceil(Math.abs(tor)/rad(12)))));
+    if(e0||e1||tor)g=fatiar(g,ax,lo,tam,Math.max(3,Math.min(36,Math.ceil(Math.max(Math.sqrt(Math.hypot(e0,e1)/tam/.008),Math.abs(tor)/rad(12))))));/* curva leve pede poucas fatias: o erro fica em 0,2% da altura */
     var forma=function(v){
       var t=(v[ax]-lo)/tam,x=(v[a0]-C[a0])*(1+(af[0]-1)*t)+e0*t*t,y=(v[a1]-C[a1])*(1+(num(af[1],af[0])-1)*t)+e1*t*t,ca=Math.cos(tor*t),sa=Math.sin(tor*t);
       v[a0]=C[a0]+x*ca-y*sa;v[a1]=C[a1]+x*sa+y*ca;return v;
