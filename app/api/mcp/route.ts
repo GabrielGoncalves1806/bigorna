@@ -10,6 +10,12 @@ export const maxDuration = 60;
 const LIMITE_B64 = 4_200_000;
 
 const spec = z.union([z.record(z.string(), z.any()), z.string()]).describe('Spec da Bigorna: objeto {"nome","materiais","partes"} ou o mesmo em texto JSON');
+/** A spec vem em {"spec": ...}; quem manda a spec solta (com "partes" na raiz) também é atendido, em vez de levar um "Invalid input" sem explicação. */
+const daSpec = (a: any) => {
+  if (a.spec !== undefined) return a.spec;
+  if (a.partes !== undefined) { const { tamanho, incluir_glb, foco, patch, ...s } = a; return s; }
+  throw new ErroDeSpec('Faltou a spec. Mande os argumentos como {"spec": {"nome": "...", "partes": [...]}}; a ferramenta guia mostra o formato da spec.');
+};
 const texto = (t: unknown) => ({ type: 'text' as const, text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) });
 
 /** Erro do usuário vira resposta que a IA consegue ler e corrigir. */
@@ -34,20 +40,20 @@ const handler = createMcpHandler(
     server.registerTool('validar_spec', {
       title: 'Validar spec',
       description: 'Lista problemas de uma spec sem gerar arquivo: tipo ou material desconhecido, peça flutuando, enterrada ou escondida, escala absurda, triângulos demais.',
-      inputSchema: z.object({ spec }),
+      inputSchema: z.object({ spec: spec.optional() }).loose(),
       annotations: { readOnlyHint: true },
     }, async (a) => tentar(() => {
-      const m = montar(lerSpec(a.spec)), problemas = m.problemas();
+      const m = montar(lerSpec(daSpec(a))), problemas = m.problemas();
       return { content: [texto({ ok: !problemas.some((p) => p.nivel === 'erro'), problemas, resumo: m.resumo })] };
     }));
 
     server.registerTool('criar_modelo', {
       title: 'Criar modelo',
       description: 'Monta a spec e devolve resumo, problemas e o GLB em base64. Use incluir_glb=false enquanto estiver ajustando, e renderizar_vistas pra ver o resultado.',
-      inputSchema: z.object({ spec, incluir_glb: z.boolean().default(true).describe('false devolve só o resumo e os problemas') }),
+      inputSchema: z.object({ spec: spec.optional(), incluir_glb: z.boolean().default(true).describe('false devolve só o resumo e os problemas') }).loose(),
       annotations: { readOnlyHint: true },
     }, async (a) => tentar(() => {
-      const m = montar(lerSpec(a.spec)), problemas = m.problemas(), glb = m.glb(), arquivo = `${m.M.slug(m.resumo.nome)}.glb`;
+      const m = montar(lerSpec(daSpec(a))), problemas = m.problemas(), glb = m.glb(), arquivo = `${m.M.slug(m.resumo.nome)}.glb`;
       const b64 = Math.ceil(glb.length / 3) * 4, cabe = b64 <= LIMITE_B64, r: any = { resumo: m.resumo, problemas, glb: { arquivo, bytes: glb.length } };
       if (a.incluir_glb && !cabe) r.glb.aviso = `O GLB daria ${(b64 / 1e6).toFixed(1)} MB em base64 e a resposta aceita até 4,5 MB. Reduza os triângulos ou divida o modelo em partes.`;
       const content: any[] = [texto(r)];
@@ -59,12 +65,12 @@ const handler = createMcpHandler(
       title: 'Aplicar correção',
       description: 'Aplica só o que muda numa spec e devolve a spec corrigida. Endereço de peça dentro de grupo é "grupo/peca". Peça com "travado":true não é alterada.',
       inputSchema: z.object({
-        spec,
+        spec: spec.optional(),
         patch: z.union([z.record(z.string(), z.any()), z.string()]).describe('{"mudar":{"funil":{"pos":[0,1.8,0]}},"remover":["cano"],"adicionar":[{"em":"rolo","partes":[...]}]}; null apaga o campo'),
-      }),
+      }).loose(),
       annotations: { readOnlyHint: true },
     }, async (a) => tentar(() => {
-      const r = corrigir(lerSpec(a.spec), lerJson(a.patch, 'O patch'));
+      const r = corrigir(lerSpec(daSpec(a)), lerJson(a.patch, 'O patch'));
       if (!r.mudancas) throw new ErroDeSpec('Nada foi aplicado. ' + r.avisos.join(' '));
       if (!r.spec.partes.length) throw new ErroDeSpec('A correção removeria todas as peças.');
       const spec = textoDaSpec(r.spec), m = montar(r.spec);
@@ -75,13 +81,13 @@ const handler = createMcpHandler(
       title: 'Renderizar vistas',
       description: 'Imagem 2x2 do modelo (FRENTE, LADO, TOPO, 3/4) pra comparar com a referência e corrigir. As vistas retas trazem uma régua com a medida. Use foco pra enquadrar só uma peça ou grupo (peça pequena perto de outra grande).',
       inputSchema: z.object({
-        spec,
+        spec: spec.optional(),
         tamanho: z.number().int().min(256).max(1536).default(1024).describe('lado da imagem em pixels'),
         foco: z.string().optional().describe('endereço da peça ou do grupo a enquadrar, como "cracha" ou "grupo/peca"; o que fica na frente dele é cortado'),
-      }),
+      }).loose(),
       annotations: { readOnlyHint: true },
     }, async (a) => tentar(() => {
-      const m = montar(lerSpec(a.spec)), v = m.vistas(a.tamanho, a.foco);
+      const m = montar(lerSpec(daSpec(a))), v = m.vistas(a.tamanho, a.foco);
       return { content: [{ type: 'image', data: Buffer.from(v.png).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, quadro_m: v.quadro_m, regua_m: v.regua_m, ...(a.foco ? { foco: a.foco } : {}) })] };
     }));
 
