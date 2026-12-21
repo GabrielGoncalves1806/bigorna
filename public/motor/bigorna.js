@@ -63,8 +63,14 @@ function defineMat(key,d,warns){
   var ei=d.intensidade_emissiva!=null?d.intensidade_emissiva:d.intensidade_emissao;
   if(ei!=null)o.emissiveIntensity=Math.max(0,num(ei,1));else if(o.emissive&&o.emissiveIntensity==null)o.emissiveIntensity=1;
   if(d.lado_duplo!=null)o.dbl=!!d.lado_duplo;
+  if(d.textura!=null){
+    var tt=String(d.textura).trim(),img=/^(data:|https?:)/i.test(tt)||tt.length>200;
+    if(/^https?:/i.test(tt))warns.push('Material "'+key+'": textura por link só é baixada pelo servidor MCP; aqui cole o PNG como data:image/png;base64,...');
+    else if(!img&&!TEXTURAS[tt])warns.push('Material "'+key+'": textura "'+tt+'" não existe; tem '+Object.keys(TEXTURAS).join(', ')+' ou um PNG.');
+    else{o.tx={tipo:tt,img:img,escala:Math.max(.005,num(d.escala_textura,img?.5:TEXTURAS[tt].escala)),forca:clamp01(num(d.forca_textura,.6)),giro:num(d.giro_textura,0)%180===90};if(img&&d.cor==null&&!base)PAL[key]='#ffffff'}
+  }
   if(d.tipo==='pbr'){o.pbr={texturas:d.texturas||{},repeticao:d.repeticao||[1,1]};if(!PBR_HOOK)warns.push('Material "'+key+'": texturas PBR ainda não são importadas; usei só cor/rugosidade/metalico.')}
-  MATDEF[key]=o;delete MATS[key];delete MATS[key+'~miolo'];delete MATS[key+'~cor'];return key;
+  MATDEF[key]=o;Object.keys(MATS).forEach(function(id){if(id===key||id.indexOf(key+'~')===0)delete MATS[id]});return key;
 }
 function registerSpecMaterials(spec){
   var warns=[],defs=spec&&spec.materiais||{};
@@ -750,6 +756,50 @@ function tintMesh(m,amt,seed){
   if(!MATS[id]){MATS[id]=m.material.clone();MATS[id].name=k;MATS[id].map=toneMap()}
   m.material=MATS[id];
 }
+/* ---------- textura no material: padrão que veste a peça inteira (veio, tijolo...) ou um PNG, projetado pelos 3 planos ---------- */
+/* Ruído de valor que emenda nas bordas: c células por volta */
+function perNoise(c,R,cy){cy=cy||c;var g=[];for(var i=0;i<c*cy;i++)g.push(R());var sm=function(t){return t*t*(3-2*t)};
+  return function(u,v){var x=u*c,y=v*cy,X=Math.floor(x),Y=Math.floor(y),fx=sm(x-X),fy=sm(y-Y),at=function(a,b){return g[((b%cy+cy)%cy)*c+((a%c+c)%c)]},a=at(X,Y)+(at(X+1,Y)-at(X,Y))*fx,b=at(X,Y+1)+(at(X+1,Y+1)-at(X,Y+1))*fx;return a+(b-a)*fy}}
+var hash2=function(a,b){var n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)};
+/* cada padrão: escala padrão (m por volta) e f(u,v) -> escurecimento 0..1 (0 = a cor do material) */
+var TEXTURAS={
+  veio:{escala:.4,f:function(R){var a=perNoise(4,R),b=perNoise(8,R),fib=perNoise(6,R,48);return function(u,v){var n=a(u,v)*.65+b(u,v)*.35,t=v*10+n*2.4,anel=Math.pow(.5+.5*Math.sin(t*Math.PI*2),3);return .5*anel+.28*fib(u,v)+.18*n}}},
+  tijolo:{escala:.5,f:function(R){var n=perNoise(32,R);return function(u,v){var rv=v*4,row=Math.floor(rv),fv=rv-row,uu=u*2+(row%2)*.5,col=Math.floor(uu),fu=uu-col;if(fv<.09||fu<.045)return .75+.1*n(u,v);return .3*hash2(row,((col%2)+2)%2)+.2*n(u,v)}}},
+  ladrilho:{escala:.6,f:function(R){var n=perNoise(16,R);return function(u,v){var x=u*2,y=v*2,fx=x-Math.floor(x),fy=y-Math.floor(y),d=Math.min(fx,fy,1-fx,1-fy);if(d<.02)return .8;return .12*hash2(Math.floor(x),Math.floor(y))+(d<.06?.25*(1-(d-.02)/.04):0)+.08*n(u,v)}}},
+  tecido:{escala:.12,f:function(R){var n=perNoise(8,R);return function(u,v){var x=u*16,y=v*16,i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,emu=(i+j)%2===0,perfil=emu?Math.sin(Math.PI*fy):Math.sin(Math.PI*fx);return .55*(1-perfil)+.15*n(u,v)}}},
+  escovado:{escala:.3,f:function(R){var r=perNoise(2,R,128),r2=perNoise(3,R,32),n=perNoise(4,R);return function(u,v){return .45*r(u,v)+.25*r2(u,v)+.15*n(u,v)}}}
+};
+var TXC={};
+function textureTex(tx,stain,cells){
+  var key=JSON.stringify([tx.img?tx.tipo.length+':'+tx.tipo.slice(-64)+tx.tipo.slice(64,128):tx.tipo,tx.forca,tx.giro,Math.round((stain||0)*20),cells||0]);if(TXC[key])return TXC[key];
+  var W=256,H=256,px,im=null;
+  if(tx.img){im=readPng(fromB64(tx.tipo),512);W=im.w;H=im.h}
+  px=new Uint8Array(W*H*4);
+  var f=tx.img?null:TEXTURAS[tx.tipo].f(rng(91)),R=rng(41),sn=stain?[perNoise(cells,R),perNoise(cells*2,R),perNoise(cells*4,R)]:null,s8=function(v){v=clamp01(v);return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055))},l8=function(b){return Math.pow(b/255,2.2)};
+  for(var y=0;y<H;y++)for(var x=0;x<W;x++){
+    var u=(x+.5)/W,v=(y+.5)/H,o=(y*W+x)*4,r,g,b,k=1;
+    if(sn){var nn=sn[0](u,v)*.55+sn[1](u,v)*.3+sn[2](u,v)*.15,d=clamp01((nn-.38)*1.9);k=1-stain*(.25+.9*d*d)}
+    if(im){var q=((H-1-y)*W+x)*4;r=l8(im.rgba[q])*k;g=l8(im.rgba[q+1])*k;b=l8(im.rgba[q+2])*k}
+    else{var L=(1-tx.forca*clamp01(tx.giro?f(v,u):f(u,v)))*k;r=g=b=L}
+    px[o]=s8(r);px[o+1]=s8(g);px[o+2]=s8(b);px[o+3]=255;
+  }
+  var t=new THREE.DataTexture(px,W,H,THREE.RGBAFormat);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearFilter;t.needsUpdate=true;
+  return TXC[key]=t;
+}
+/* UV pelos 3 planos: cada vértice usa o plano da sua normal; 1 volta da textura = "escala" metros */
+function triplanarUV(g,escala,seed){
+  var P=g.attributes.position,N=g.attributes.normal,n=P.count,U=new Float32Array(n*2),R=rng(seed),ou=R(),ov=R(),s=1/escala;
+  for(var i=0;i<n;i++){var ax=Math.abs(N.getX(i)),ay=Math.abs(N.getY(i)),az=Math.abs(N.getZ(i)),x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+    if(ax>=ay&&ax>=az){U[i*2]=z*s+ou;U[i*2+1]=y*s+ov}else if(ay>=az){U[i*2]=x*s+ou+.31;U[i*2+1]=z*s+ov}else{U[i*2]=x*s+ou+.57;U[i*2+1]=y*s+ov+.19}}
+  g.setAttribute('uv',new THREE.BufferAttribute(U,2));
+}
+/* veste a malha com a textura do material; manchas da peça entram na mesma textura (o GLB só leva uma textura de cor) */
+function textureMesh(m,tx,stain,stainSize,seed){
+  var k=m.material.name,cells=stain?Math.max(1,Math.min(16,Math.round(tx.escala/Math.max(.002,stainSize)))):0,t=textureTex(tx,stain,cells),id=k+'~tx'+t.uuid;
+  triplanarUV(m.geometry,tx.escala,seed);
+  if(!MATS[id]){MATS[id]=m.material.clone();MATS[id].name=k;MATS[id].map=t}
+  m.material=MATS[id];
+}
 /* ---------- manchas: tom que varia suave pela superfície (sujeira, desbotado, desgaste), sem retalho por triângulo ---------- */
 /* Textura de ruído que emenda nas bordas (repete sem costura) e a peça projetada nela pelos 3 planos: serve em caixa de 8 vértices e em pedra lisa. Vai no GLB como textura comum. */
 var MANCHA={};
@@ -880,7 +930,9 @@ function buildList(list,parent,ctx,top,base){
           try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF;ctx.vc=oldV;ctx.mn=oldM}
         }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
         if(!grupo&&ff!=null&&!SEMFACE[t])o.traverse(function(m){if(m.isMesh){var g0=m.geometry;m.geometry=facetGeo(g0,SEMDESVIO[t]?0:ff,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417);g0.dispose()}});
-        if(!grupo&&mf>0&&!SEMFACE_COR[t]){var msz=num(mo.tamanho,0);o.traverse(function(m){if(m.isMesh&&!m.material.transparent){if(!(msz>0)){m.geometry.computeBoundingBox();var bs=m.geometry.boundingBox.getSize(new THREE.Vector3());msz=Math.max(bs.x,bs.y,bs.z)/4}stainMesh(m,mf,msz,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)}})}
+        var txm=!grupo&&!SEMFACE_COR[t]&&mk&&MATDEF[mk]&&MATDEF[mk].tx,sem=(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417;
+        if(txm){var tsz=num(mo.tamanho,0);o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk){if(mf>0&&!(tsz>0)){m.geometry.computeBoundingBox();var bs=m.geometry.boundingBox.getSize(new THREE.Vector3());tsz=Math.max(bs.x,bs.y,bs.z)/4}try{textureMesh(m,txm,mf,tsz,sem)}catch(e){ctx.warns.push('Material "'+mk+'": textura ignorada ('+e.message+').')}}})}
+        else if(!grupo&&mf>0&&!SEMFACE_COR[t]){var msz=num(mo.tamanho,0);o.traverse(function(m){if(m.isMesh&&!m.material.transparent){if(!(msz>0)){m.geometry.computeBoundingBox();var bs=m.geometry.boundingBox.getSize(new THREE.Vector3());msz=Math.max(bs.x,bs.y,bs.z)/4}stainMesh(m,mf,msz,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)}})}
         else if(!grupo&&vf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent)tintMesh(m,vf,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)});
         if(o.userData.aberta&&!i)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': a malha tem buraco, confere se alguma face ficou faltando.');
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
@@ -1327,7 +1379,7 @@ function toGlb(root,clips){
   return out;
 }
 
-return {FAZ:FAZ,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
+return {FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
 }
 return {criar:criar};
 });

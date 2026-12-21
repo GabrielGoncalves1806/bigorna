@@ -81,13 +81,13 @@ export async function baixarImagens(spec: Spec): Promise<Spec> {
     try {
       r = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'follow' });
     } catch (e) {
-      throw new ErroDeSpec(`Decalque "${peca}": não consegui baixar ${url} (${(e as Error).name === 'TimeoutError' ? 'demorou mais de 10 s' : (e as Error).message}).`);
+      throw new ErroDeSpec(`Imagem de "${peca}": não consegui baixar ${url} (${(e as Error).name === 'TimeoutError' ? 'demorou mais de 10 s' : (e as Error).message}).`);
     }
-    if (!r.ok) throw new ErroDeSpec(`Decalque "${peca}": o link ${url} respondeu ${r.status}.`);
-    if (Number(r.headers.get('content-length')) > LIMITE_IMAGEM) throw new ErroDeSpec(`Decalque "${peca}": a imagem passa de 4 MB.`);
+    if (!r.ok) throw new ErroDeSpec(`Imagem de "${peca}": o link ${url} respondeu ${r.status}.`);
+    if (Number(r.headers.get('content-length')) > LIMITE_IMAGEM) throw new ErroDeSpec(`Imagem de "${peca}": a imagem passa de 4 MB.`);
     const b = new Uint8Array(await r.arrayBuffer());
-    if (b.length > LIMITE_IMAGEM) throw new ErroDeSpec(`Decalque "${peca}": a imagem passa de 4 MB.`);
-    try { motor().readPng(b, 8); } catch (e) { throw new ErroDeSpec(`Decalque "${peca}": ${(e as Error).message}.`); }
+    if (b.length > LIMITE_IMAGEM) throw new ErroDeSpec(`Imagem de "${peca}": a imagem passa de 4 MB.`);
+    try { motor().readPng(b, 8); } catch (e) { throw new ErroDeSpec(`Imagem de "${peca}": ${(e as Error).message}.`); }
     return 'data:image/png;base64,' + Buffer.from(b).toString('base64');
   };
   const anda = async (l: any[]) => {
@@ -102,6 +102,17 @@ export async function baixarImagens(spec: Spec): Promise<Spec> {
     }
   };
   await anda(spec.partes);
+  /* textura de material por link: em "materiais" e no material escrito dentro da peça */
+  const mat = async (m: any, nome: string) => {
+    if (m && typeof m === 'object' && typeof m.textura === 'string' && /^https?:\/\//i.test(m.textura.trim())) {
+      const url = m.textura.trim();
+      if (!pegos.has(url)) pegos.set(url, baixa(url, nome));
+      m.textura = await pegos.get(url);
+    }
+  };
+  for (const [k, m] of Object.entries(spec.materiais ?? {})) await mat(m, `material ${k}`);
+  const porPeca = async (l: any[]) => { for (const p of l ?? []) { if (!p || typeof p !== 'object') continue; await mat(p.material, p.nome ?? 'peça'); if (p.tipo === 'grupo') { await mat(p.material, p.nome ?? 'grupo'); await porPeca(p.partes); } } };
+  await porPeca(spec.partes);
   return spec;
 }
 

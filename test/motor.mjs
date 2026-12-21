@@ -125,6 +125,17 @@ is(tem(valida({ partes: [cx('a', [0, 100, 0], { tamanho: [200, 200, 200] })] }),
   is(/letra "x"/.test(w), 'decalque com letra fora da paleta diz qual letra', w) }
 { const m = monta({ partes: [{ nome: 'fina', tipo: 'contorno', contorno: [[0, 0], [.1, 0], [.1, .1]], tamanho: [0, 0, .0005] }] }), b = new T.Box3().setFromObject(m.root); is(Math.abs(b.getSize(new T.Vector3()).z - .0005) < 1e-6, 'contorno respeita espessura fina (0,5 mm), sem subir pra 2 mm', b.getSize(new T.Vector3()).z) }
 
+{ const mats = n => { const m = {}; n.root.traverse(o => { if (o.isMesh) m[o.material.name] = o }); return m };
+  const m = monta({ materiais: { tabua: { base: 'madeira', textura: 'veio' }, parede: { cor: '#b5543a', textura: 'tijolo', escala_textura: .25 } }, partes: [{ nome: 'a', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [0, .2, 0], material: 'tabua' }, { nome: 'b', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [.5, .2, 0], material: 'parede', manchas: .4, variar_cor: true }, { nome: 'c', tipo: 'caixa', tamanho: [.4, .4, .4], pos: [-.5, .2, 0], material: 'madeira' }] }), q = mats(m);
+  const g = m.M.toGlb(m.root, []), j = JSON.parse(new TextDecoder().decode(g.subarray(20, 20 + new DataView(g.buffer).getUint32(12, true))));
+  is(q.tabua.material.map && q.parede.material.map && !q.madeira.material.map && q.tabua.material.map.wrapS === T.RepeatWrapping && j.textures.length === 2 && j.samplers.every(x => x.wrapS === 10497), 'textura no material veste a peça, repete e vai pro GLB; material sem textura continua liso', j.textures);
+  is(q.parede.material.map.image.width === 256 && q.parede.material.map !== q.tabua.material.map, 'manchas entram na mesma textura do tijolo e variar_cor não troca ela', q.parede.material.map.image.width);
+  const p = q.parede.geometry.attributes.uv, us = []; for (let i = 0; i < p.count; i++) us.push(p.getX(i)); is(Math.max(...us) - Math.min(...us) > 1.5, 'escala_textura de 0,25 m repete ~1,6 vez numa caixa de 0,4 m', Math.max(...us) - Math.min(...us));
+  const w = monta({ partes: [{ nome: 'x', tipo: 'caixa', material: { cor: '#888', textura: 'xadrez' } }, { nome: 'y', tipo: 'caixa', pos: [1, 0, 0], material: { cor: '#888', textura: 'https://ex.com/t.png' } }] }).w.join(' ');
+  is(/textura "xadrez" não existe; tem veio, tijolo/.test(w) && /textura por link só é baixada pelo servidor MCP/.test(w), 'textura desconhecida e link fora do MCP avisam', w);
+  const f = Vistas.criar(T).folha(m.root, 512), lum = (x, y) => { const o = (y * 512 + x) * 4; return f.rgba[o] + f.rgba[o + 1] + f.rgba[o + 2] }, faixa = cx => { const l = []; for (let y = 100; y < 156; y++) l.push(lum(cx, y)); return Math.max(...l) - Math.min(...l) }, X = d => Math.round(128 + d * 256 / f.quadro_m);
+  is(faixa(X(0)) > 40 && faixa(X(-.5)) < 15, 'vistas mostram o veio da madeira, e a caixa sem textura continua lisa', [faixa(X(0)), faixa(X(-.5))]) }
+
 console.log('vistas');
 {
   const cor = (f, x, y) => [...f.rgba.slice((y * f.largura + x) * 4, (y * f.largura + x) * 4 + 3)], m = monta({ partes: [cx('vermelha', [.3, .2, 0], { material: '#ff0000' }), cx('azul', [-.3, .2, 0], { material: '#0000ff' }), { nome: 'pino', tipo: 'caixa', tamanho: [.1, .1, .3], pos: [0, .2, .3], material: '#00ff00' }] }), f = Vistas.criar(T).folha(m.root, 512);
