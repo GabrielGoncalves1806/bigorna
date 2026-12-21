@@ -103,6 +103,10 @@ is(tem(valida({ partes: [cx('a', [0, 100, 0], { tamanho: [200, 200, 200] })] }),
   const cinto = tam({ partes: [{ nome: 'cinto', tipo: 'cinta', tamanho: [.04, .005], fechada: true, pontos: [[.2, 0, 0], [0, 0, .15], [-.2, 0, 0], [0, 0, -.15]] }] });
   is(Math.abs(deitada.z - .002) < 3e-4 && Math.abs(cinto.y - .04) < 1e-3, 'cinta: com virada fica deitada, sem virada abraça como cinto', [deitada, cinto]) }
 
+{ const q = [[-.03, -.045], [.03, -.045], [.03, .045], [-.03, .045]], ct = o => { const m = monta({ partes: [{ nome: 'c', tipo: 'contorno', contorno: q, tamanho: [0, 0, .002], ...o }] }), b = new T.Box3().setFromObject(m.root); return { t: m.M.countTris(m.root), x: b.getSize(new T.Vector3()).x } };
+  const viva = ct({}), redonda = ct({ arredondar: .005 }), mista = ct({ arredondar: [0, 0, .005, .005] }), exagero = ct({ arredondar: 1 });
+  is(redonda.t > mista.t && mista.t > viva.t && Math.abs(redonda.x - .06) < 1e-6 && Math.abs(exagero.x - .06) < 1e-6, 'contorno arredonda as quinas (todas, por ponto, e raio grande demais não estoura)', [viva, mista, redonda, exagero]) }
+
 console.log('vistas');
 {
   const cor = (f, x, y) => [...f.rgba.slice((y * f.largura + x) * 4, (y * f.largura + x) * 4 + 3)], m = monta({ partes: [cx('vermelha', [.3, .2, 0], { material: '#ff0000' }), cx('azul', [-.3, .2, 0], { material: '#0000ff' }), { nome: 'pino', tipo: 'caixa', tamanho: [.1, .1, .3], pos: [0, .2, .3], material: '#00ff00' }] }), f = Vistas.criar(T).folha(m.root, 512);

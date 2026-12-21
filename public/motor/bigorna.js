@@ -271,10 +271,17 @@ function massaMesh(field0,lo,hi,h,fu,rmin){
   }
   return {P:new Float32Array(P),N:N,I:new Uint32Array(I),aviso:inflate>0?'massa com forma mais fina que a resolução ('+(rmin*2000).toFixed(1).replace('.',',')+' mm de espessura): engrossei um pouco pra não sumir. Aumente "detalhe" ou engrosse a forma.':null};
 }
-function freeContourGeo(points,depth){
+/* arred: raio da quina em metros, um número pra todas ou uma lista por ponto (0 = quina viva). O raio nunca passa de 45% dos lados vizinhos. */
+function freeContourGeo(points,depth,arred){
   if(!Array.isArray(points)||points.length<3)throw new Error('contorno precisa de pelo menos 3 pontos [x,y]');
-  var sh=new THREE.Shape();points.forEach(function(q,i){var x=Number(q[0]),y=Number(q[1]);if(!isFinite(x)||!isFinite(y))throw new Error('ponto inválido no contorno');if(i===0)sh.moveTo(x,y);else sh.lineTo(x,y)});sh.closePath();
-  var d=Math.max(.002,Math.abs(Number(depth)||.04)),g=new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,steps:1,curveSegments:2});g.translate(0,0,-d/2);return g;
+  var P=points.map(function(q){var x=Number(q[0]),y=Number(q[1]);if(!isFinite(x)||!isFinite(y))throw new Error('ponto inválido no contorno');return new THREE.Vector2(x,y)}),n=P.length,sh=new THREE.Shape(),algum=false;
+  P.forEach(function(B,i){
+    var A=P[(i+n-1)%n],C=P[(i+1)%n],la=A.distanceTo(B),lc=C.distanceTo(B),r=Array.isArray(arred)?num(arred[i],0):num(arred,0),k=Math.min(Math.max(0,r),la*.45,lc*.45);
+    if(!(k>1e-5)){if(i===0)sh.moveTo(B.x,B.y);else sh.lineTo(B.x,B.y);return}
+    algum=true;var p1=B.clone().lerp(A,k/la),p2=B.clone().lerp(C,k/lc);if(i===0)sh.moveTo(p1.x,p1.y);else sh.lineTo(p1.x,p1.y);sh.quadraticCurveTo(B.x,B.y,p2.x,p2.y);
+  });
+  sh.closePath();
+  var d=Math.max(.002,Math.abs(Number(depth)||.04)),g=new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,steps:1,curveSegments:algum?6:2});g.translate(0,0,-d/2);return g;
 }
 function leafGeo(w,h,bend){
   var sh=new THREE.Shape();sh.moveTo(0,-h/2);sh.bezierCurveTo(w*.65,-h*.28,w*.65,h*.2,0,h/2);sh.bezierCurveTo(-w*.65,h*.2,-w*.65,-h*.28,0,-h/2);sh.closePath();
@@ -746,7 +753,7 @@ function makePart(t,dim,lados,ch,mk,soft,seed,p){
     case 'tronco':return new THREE.Mesh(trunkGeo(p,dim(0,.06),lados,dim(1,.72),seed||5),getMat(mk));
     case 'folhas':return new THREE.Mesh(leafClusterGeo(dim(0,.12),dim(1,.3),dim(2,6),seed||3,rad(num(p.inclinacao,55)),num(p.curvatura,.4)),getMat(mk));
     case 'rocha':return new THREE.Mesh(rockGeo(dim(0,.3),dim(1,.2),dim(2,.3),seed||9,Math.max(0,Math.min(1,num(p.irregular,.5))),p.borda==='redonda'),getMat(mk));
-    case 'contorno':return new THREE.Mesh(freeContourGeo(p.contorno||[],dim(2,.04)),getMat(mk));
+    case 'contorno':return new THREE.Mesh(freeContourGeo(p.contorno||[],dim(2,.04),p.arredondar),getMat(mk));
     case 'folha':return new THREE.Mesh(leafGeo(dim(0,.12),dim(1,.3),num(p.curvatura,0)),getMat(mk));
     case 'toro':return new THREE.Mesh(new THREE.TorusGeometry(dim(0,.1),dim(1,.01),8,Math.max(12,lados)),getMat(mk));
     case 'led':{var lr=dim(0,.012),g=new THREE.CylinderGeometry(lr,lr,lr*.8,10);g.rotateX(Math.PI/2);
