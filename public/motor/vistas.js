@@ -1,7 +1,7 @@
 /* Desenha FRENTE, LADO, TOPO e 3/4 sem navegador nem placa de vídeo, pra IA olhar o que fez. Mesmas câmeras da folha da página. */
 (function(raiz,f){if(typeof module==='object'&&module.exports)module.exports=f();else raiz.BigornaVistas=f()})(typeof self!=='undefined'?self:this,function(){
 'use strict';
-var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000'};
+var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000',C:'3C404040403C',M:'446C54444444',' ':'000000000000',',':'000000001020','0':'384C54644438','1':'103010101038','2':'38440810207C','5':'7C4078044438','6':'384078444438','7':'7C0408102020','8':'384438444438','9':'3844443C0438'};
 function criar(THREE){
   var srgb=function(v){v=v<0?0:v>1?1:v;return v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055};
   /* As luzes somam até ~2x a cor: cortar em 1 deixava creme, osso e areia brancos. A curva (ACES, aproximação de Narkowicz) vai no brilho e não em cada canal, pra cor clara não virar cinza */
@@ -38,21 +38,32 @@ function criar(THREE){
         var x0=Math.max(0,Math.ceil(Math.min(X[a],X[b],X[c])-.5)),x1=Math.min(w-1,Math.floor(Math.max(X[a],X[b],X[c])-.5)),y0=Math.max(0,Math.ceil(Math.min(Y[a],Y[b],Y[c])-.5)),y1=Math.min(w-1,Math.floor(Math.max(Y[a],Y[b],Y[c])-.5));
         for(var py=y0;py<=y1;py++)for(var px=x0;px<=x1;px++){
           var sx=px+.5,sy=py+.5,u=((X[b]-sx)*(Y[c]-sy)-(X[c]-sx)*(Y[b]-sy))/ar,v=((X[c]-sx)*(Y[a]-sy)-(X[a]-sx)*(Y[c]-sy))/ar,s=1-u-v;if(u<0||v<0||s<0)continue;
-          var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d>=Z[k])continue;if(m.a===1)Z[k]=d;
+          var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d<-1||d>1||d>=Z[k])continue;if(m.a===1)Z[k]=d;
           for(var h=0;h<3;h++){var cor=u*C[a*3+h]+v*C[b*3+h]+s*C[c*3+h];buf[k*3+h]=buf[k*3+h]*(1-m.a)+Math.min(1,cor)*m.a}
         }
       }
     }
     L.forEach(function(m){if(m.a===1)passa(m)});L.forEach(function(m){if(m.a<1)passa(m)});return buf;
   }
-  /* Folha 2x2 em RGBA. lado = pixels da folha inteira */
-  function folha(root,lado){
-    var W=Math.max(256,Math.min(1536,Math.round(lado||1024)/2*2)),t=W/2,ss=2,px=new Uint8Array(W*W*4).fill(255),box=new THREE.Box3().setFromObject(root);if(box.isEmpty())return null;
-    var c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()),M=Math.max(s.x,s.y,s.z,.1),half=M*.62,L=coleta(root);
+  /* Medida redonda (1, 2 ou 5 vezes potência de 10) perto de um quarto do quadro, e o texto dela */
+  function regua(quadro){
+    var alvo=quadro/4,p=Math.pow(10,Math.floor(Math.log10(alvo))),m=[5,2,1].map(function(f){return f*p}).filter(function(v){return v<=alvo})[0]||p;
+    var txt=m>=1?fmt(m)+' M':m>=.01?fmt(m*100)+' CM':fmt(m*1000)+' MM';return {m:+m.toPrecision(3),txt:txt};
+  }
+  function fmt(v){return (+v.toPrecision(3)).toString().replace('.',',')}
+  /* Folha 2x2 em RGBA. lado = pixels da folha inteira. opcoes.caixa (Box3) enquadra só essa parte, em vez do modelo todo */
+  function folha(root,lado,opcoes){
+    var W=Math.max(256,Math.min(1536,Math.round(lado||1024)/2*2)),t=W/2,ss=2,px=new Uint8Array(W*W*4).fill(255),box=opcoes&&opcoes.caixa||new THREE.Box3().setFromObject(root);if(box.isEmpty())return null;
+    var c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()),M=Math.max(s.x,s.y,s.z,.01),half=M*.62,raio=s.length()/2*1.05+M*.01,L=coleta(root),rg=regua(half*2);
+    var escreve=function(txt,x0,y0,z,cor){txt.split('').forEach(function(ch){
+      var g=LETRA[ch]||'';for(var l=0;l<6;l++){var bits=parseInt(g.substr(l*2,2),16);for(var k=0;k<7;k++)if(bits>>(6-k)&1)for(var y=0;y<z;y++)for(var x=0;x<z;x++){var o=((y0+l*z+y)*W+x0+k*z+x)*4;px[o]=px[o+1]=px[o+2]=cor}}
+      x0+=z*7;
+    })};
     [['FRENTE',[0,0,1],[0,1,0],1],['LADO',[1,0,0],[0,1,0],1],['TOPO',[0,1,0],[0,0,-1],1],['3/4',[1,.75,1],[0,1,0],0]].forEach(function(v,i){
       var dir=new THREE.Vector3().fromArray(v[1]).normalize(),cam;
-      if(v[3]){cam=new THREE.OrthographicCamera(-half,half,half,-half,.01,M*40);cam.position.copy(c).add(dir.multiplyScalar(M*20))}
-      else{cam=new THREE.PerspectiveCamera(30,1,M*.01,M*20);cam.position.copy(c).add(dir.multiplyScalar(M*3.1))}
+      /* near e far abraçam só a caixa enquadrada: com foco, o resto do modelo na frente é cortado */
+      if(v[3]){cam=new THREE.OrthographicCamera(-half,half,half,-half,M*20-raio,M*20+raio);cam.position.copy(c).add(dir.multiplyScalar(M*20))}
+      else{cam=new THREE.PerspectiveCamera(30,1,Math.max(M*.01,M*3.1-raio),M*3.1+raio);cam.position.copy(c).add(dir.multiplyScalar(M*3.1))}
       cam.up.fromArray(v[2]);cam.lookAt(c);cam.updateMatrixWorld(true);cam.updateProjectionMatrix();
       var b=tela(L,new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorld.clone().invert()),t*ss),ox=i%2*t,oy=(i>>1)*t,x,y,h;
       for(y=0;y<t;y++)for(x=0;x<t;x++){
@@ -60,13 +71,15 @@ function criar(THREE){
         for(h=0;h<3;h++){var q=(y*ss*t*ss+x*ss)*3+h,r=t*ss*3;px[o+h]=x===0&&i%2||y===0&&i>1?125:srgb((b[q]+b[q+3]+b[q+r]+b[q+r+3])/4)*255}
       }
       /* letras 6x6 desenhadas na mão: servidor não tem fonte */
-      var z=Math.max(2,Math.round(t/256)),cx=ox+z*5;
-      v[0].split('').forEach(function(ch){
-        var g=LETRA[ch]||'';for(var l=0;l<6;l++){var bits=parseInt(g.substr(l*2,2),16);for(var k=0;k<7;k++)if(bits>>(6-k)&1)for(y=0;y<z;y++)for(x=0;x<z;x++){var o=((oy+z*5+l*z+y)*W+cx+k*z+x)*4;px[o]=px[o+1]=px[o+2]=16}}
-        cx+=z*7;
-      });
+      var z=Math.max(2,Math.round(t/256));escreve(v[0],ox+z*5,oy+z*5,z,16);
+      /* régua nas vistas retas (no 3/4 a perspectiva muda a medida com a distância) */
+      if(v[3]){
+        var bl=Math.round(rg.m/(half*2)*t),bx=ox+z*5,by=oy+t-z*6,e=Math.max(1,z>>1);
+        for(y=-z*2;y<=0;y++)for(x=0;x<=bl;x++)if(y>-e||x<e||x>bl-e){var o=((by+y)*W+bx+x)*4;px[o]=px[o+1]=px[o+2]=16}
+        escreve(rg.txt,bx,by-z*10,z,16);
+      }
     });
-    return {largura:W,altura:W,rgba:px,quadro_m:+(half*2).toFixed(3)};
+    return {largura:W,altura:W,rgba:px,quadro_m:+(half*2).toPrecision(3),regua_m:rg.m};
   }
   return {folha:folha};
 }

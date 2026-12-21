@@ -73,12 +73,16 @@ const handler = createMcpHandler(
 
     server.registerTool('renderizar_vistas', {
       title: 'Renderizar vistas',
-      description: 'Imagem 2x2 do modelo (FRENTE, LADO, TOPO, 3/4) pra comparar com a referência e corrigir.',
-      inputSchema: z.object({ spec, tamanho: z.number().int().min(256).max(1536).default(1024).describe('lado da imagem em pixels') }),
+      description: 'Imagem 2x2 do modelo (FRENTE, LADO, TOPO, 3/4) pra comparar com a referência e corrigir. As vistas retas trazem uma régua com a medida. Use foco pra enquadrar só uma peça ou grupo (peça pequena perto de outra grande).',
+      inputSchema: z.object({
+        spec,
+        tamanho: z.number().int().min(256).max(1536).default(1024).describe('lado da imagem em pixels'),
+        foco: z.string().optional().describe('endereço da peça ou do grupo a enquadrar, como "cracha" ou "grupo/peca"; o que fica na frente dele é cortado'),
+      }),
       annotations: { readOnlyHint: true },
     }, async (a) => tentar(() => {
-      const m = montar(lerSpec(a.spec)), v = m.vistas(a.tamanho);
-      return { content: [{ type: 'image', data: Buffer.from(v.png).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, quadro_m: v.quadro_m })] };
+      const m = montar(lerSpec(a.spec)), v = m.vistas(a.tamanho, a.foco);
+      return { content: [{ type: 'image', data: Buffer.from(v.png).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, quadro_m: v.quadro_m, regua_m: v.regua_m, ...(a.foco ? { foco: a.foco } : {}) })] };
     }));
 
     server.registerTool('listar_exemplos', {

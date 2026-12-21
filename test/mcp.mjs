@@ -35,6 +35,8 @@ try {
   const v = JSON.parse(txt(await usa('validar_spec', { spec: { partes: [{ nome: 'a', tipo: 'caixa', material: 'kriptonita', pos: [0, .05, 0] }, { nome: 'b', tipo: 'esfera', pos: [0, 3, 0] }] } }))); is(!v.ok && v.problemas.some(q => /kriptonita/.test(q.texto)) && v.problemas.some(q => q.peca === 'b' && /flutuando/.test(q.texto)), 'validar_spec aponta os problemas', v);
   is((await usa('validar_spec', { spec: { nome: 'vazia' } })).isError, 'spec sem peças é erro legível');
   const im = (await usa('renderizar_vistas', { spec: sofa, tamanho: 512 })).content[0]; is(im.type === 'image' && Buffer.from(im.data, 'base64').subarray(1, 4).toString() === 'PNG', 'renderizar_vistas devolve PNG');
+  const fo = await usa('renderizar_vistas', { spec: sofa, tamanho: 512, foco: sofa.partes[0].nome }), fj = JSON.parse(txt(fo, 1)); is(fo.content[0].type === 'image' && fj.foco === sofa.partes[0].nome && fj.quadro_m > 0 && fj.regua_m > 0, 'renderizar_vistas enquadra o foco e diz a régua', fj);
+  const fe = await usa('renderizar_vistas', { spec: sofa, foco: 'nao_existe' }); is(fe.isError && /Não achei "nao_existe"/.test(txt(fe)), 'foco que não existe é erro legível', txt(fe));
   const f = await fetch(base + '/api/glb', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(sofa) }); is(f.ok && Buffer.from(await f.arrayBuffer()).equals(b), '/api/glb entrega o mesmo arquivo, em binário');
 
   console.log('interface');

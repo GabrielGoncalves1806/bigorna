@@ -49,12 +49,27 @@ export function montar(spec: Spec) {
     resumo: V.resumo(spec, r.root),
     problemas: () => V.validar(spec, r.root, avisos) as { nivel: 'erro' | 'aviso'; texto: string; peca?: string }[],
     glb: () => M.toGlb(r.root, clips.map((c: any) => c.clip).filter((c: any) => c.tracks.length)) as Uint8Array,
-    vistas: (lado?: number) => {
-      const f = Vistas.criar(THREE).folha(r.root, lado);
+    vistas: (lado?: number, foco?: string) => {
+      const f = Vistas.criar(THREE).folha(r.root, lado, foco ? { caixa: caixaDe(M, spec, r.root, foco) } : undefined);
       if (!f) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que mostrar.');
-      return { quadro_m: f.quadro_m as number, png: M.pngBytes(f.largura, f.altura, f.rgba, (b: Uint8Array) => deflateSync(b)) as Uint8Array };
+      return { quadro_m: f.quadro_m as number, regua_m: f.regua_m as number, png: M.pngBytes(f.largura, f.altura, f.rgba, (b: Uint8Array) => deflateSync(b)) as Uint8Array };
     },
   };
+}
+
+/** Caixa no mundo de uma peça ou grupo pelo endereço ("grupo/peca"), com cópias de repetir e espelhar. */
+function caixaDe(M: any, spec: Spec, root: any, foco: string) {
+  const alvo = foco.replace(/^\/+|\/+$/g, ''), caixa = new THREE.Box3(), nomes = new Set<string>();
+  root.updateMatrixWorld(true);
+  root.traverse((o: any) => {
+    if (o.userData.pkey == null) return;
+    const n = M.nodeRef(spec, o.userData.pkey.split('.').map(Number)).n, end = n && M.addrOf(spec, n);
+    if (!end) return;
+    nomes.add(end.split('/')[0]);
+    if (n.tipo !== 'grupo' && (end === alvo || end.startsWith(alvo + '/'))) caixa.union(new THREE.Box3().setFromObject(o));
+  });
+  if (caixa.isEmpty()) throw new ErroDeSpec(`Não achei "${foco}" pra enquadrar. Use o endereço da peça ou do grupo, como "grupo/peca". No primeiro nível tem: ${[...nomes].join(', ')}.`);
+  return caixa;
 }
 
 export function corrigir(spec: Spec, patch: any) {

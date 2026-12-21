@@ -107,4 +107,10 @@ console.log('vistas');
   const png = m.M.pngBytes(f.largura, f.altura, f.rgba, b => deflateSync(b)), cru = m.M.pngBytes(4, 4, new Uint8Array(64).fill(9)), n = new DataView(cru.buffer).getUint32(33);
   is(png[1] === 80 && png[2] === 78 && inflateSync(cru.subarray(41, 41 + n)).length === 68, 'PNG válido, com e sem compressão');
 }
+{
+  const m = monta({ partes: [cx('grande', [0, .2, 0]), { nome: 'clipe', tipo: 'caixa', tamanho: [.02, .02, .02], pos: [.5, .01, 0], material: '#ff0000' }] }), V = Vistas.criar(T), todo = V.folha(m.root, 512);
+  const caixa = new T.Box3().setFromObject(m.root.getObjectByName('clipe') || m.root.children.find(o => o.name === 'clipe')), f = V.folha(m.root, 512, { caixa }), c = [...f.rgba.slice((128 * 512 + 128) * 4, (128 * 512 + 128) * 4 + 3)];
+  is(f.quadro_m < .05 && todo.quadro_m > .5 && c[0] > 150 && c[1] < 90, 'foco enquadra só a peça pedida', [f.quadro_m, todo.quadro_m, c]);
+  is(f.regua_m === .005 && todo.regua_m === .2, 'régua escolhe medida redonda perto de 1/4 do quadro', [f.regua_m, todo.regua_m]);
+}
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);
