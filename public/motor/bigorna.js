@@ -846,7 +846,7 @@ function mapear(g,esc,seed,modo,auto){
         uv=v.map(function(q){
           var r=Math.hypot(q.x,q.z),t;if(frente<.45)t=[r/esc,q.y/esc];
           else{var a=r<rm*1e-4?a0:Math.atan2(q.x,q.z);while(a-a0>Math.PI)a-=2*Math.PI;while(a-a0<-Math.PI)a+=2*Math.PI;t=[a/(2*Math.PI)*giros,q.y/esc]}
-          return auto&&S.y>Math.max(S.x,S.z)?[t[1],t[0]]:t;
+          return auto&&S.y>.3*Math.max(S.x,S.z)?[t[1],t[0]]:t;/* tora baixa também tem o veio em pé; só disco fino não */
         });
       }else{var ax=maior(N.getX(d[0])+N.getX(d[1])+N.getX(d[2]),N.getY(d[0])+N.getY(d[1])+N.getY(d[2]),N.getZ(d[0])+N.getZ(d[1])+N.getZ(d[2]));uv=v.map(function(q){return plano(ax,q)})}
     }

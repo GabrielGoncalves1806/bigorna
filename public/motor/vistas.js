@@ -65,6 +65,7 @@ function criar(THREE){
           var sx=px+.5,sy=py+.5,u=((X[b]-sx)*(Y[c]-sy)-(X[c]-sx)*(Y[b]-sy))/ar,v=((X[c]-sx)*(Y[a]-sy)-(X[a]-sx)*(Y[c]-sy))/ar,s=1-u-v;if(u<0||v<0||s<0)continue;
           var d=u*D[a]+v*D[b]+s*D[c],k=py*w+px;if(d<-1||d>1||d>=Z[k])continue;
           var tr=1,tg=1,tb=1;
+          if(TX&&!vd){var qa=u/Q[a],qb=v/Q[b],qc=s/Q[c],qs=qa+qb+qc;u=qa/qs;v=qb/qs;s=qc/qs}/* perspectiva: sem isto a textura quebra na diagonal de cada face grande */
           if(TX){var U=TX.uv,tu=u*U[a*2]+v*U[b*2]+s*U[c*2],tv=u*U[a*2+1]+v*U[b*2+1]+s*U[c*2+1];
             if(TX.rep){tu-=Math.floor(tu);tv-=Math.floor(tv)}
             if(TX.mip){var am=amostra(TX.mip,nv,tu,tv);tr=LIN[am.d[am.i]];tg=LIN[am.d[am.i+1]];tb=LIN[am.d[am.i+2]]}else{var ti=(Math.min(TX.h-1,Math.max(0,Math.floor(tv*TX.h)))*TX.w+Math.min(TX.w-1,Math.max(0,Math.floor(tu*TX.w))))*4;if(TX.corte&&TX.d[ti+3]<TX.corte)continue;tr=LIN[TX.d[ti]];tg=LIN[TX.d[ti+1]];tb=LIN[TX.d[ti+2]]}}
