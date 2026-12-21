@@ -414,7 +414,7 @@ function strapGeo(p,w,e){
   }
   if(!fecha)[0,seg].forEach(function(k){
     var V=[];cant.forEach(function(q){var v=C[k].clone().addScaledVector(W[k],q[0]).addScaledVector(N[k],q[1]);V.push(v.x,v.y,v.z)});
-    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(k?[0,1,2,0,2,3]:[0,2,1,0,3,2]);g.computeVertexNormals();out.push(g);
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(k?[0,2,1,0,3,2]:[0,1,2,0,2,3]);g.computeVertexNormals();out.push(g);
   });
   return mergeGeos(out);
 }
@@ -1046,6 +1046,92 @@ function revestir(m){
   var v=m.userData.veste;if(!v||m.geometry.attributes.uv)return;
   if(v[0]==='cor')tintMesh(m,v[1],v[2]);else triplanarUV(m.geometry,v[1],v[2]);
 }
+/* ---------- booleana: cortar, intersectar e unir (biblioteca Manifold, entregue por fora porque carrega de forma assíncrona) ---------- */
+var SOL=op&&op.manifold||null;
+MATDEF._corte={};/* material de quem corta sem dizer a cor: a parede do furo fica da cor da peça */
+function usarSolidos(W){SOL=W}
+function precisaSolidos(spec){
+  return (function w(l){return (Array.isArray(l)?l:l?[l]:[]).some(function(p){return !!p&&typeof p==='object'&&!!(p.cortar||p.intersectar||p.unir||w(p.partes))})})(spec&&spec.partes);
+}
+/* Malha -> sólido, com normal e uv viajando junto. O kit repete vértice em cada face: aqui eles são soldados pela posição. null = não é um volume fechado. */
+function solido(m,mat,lixo,fontes){
+  var g=m.geometry,p=g.attributes.position,nr=g.attributes.normal,uv=g.attributes.uv,ix=g.index,n=p.count,V=new Float32Array(n*8),v=new THREE.Vector3(),nm=new THREE.Matrix3().getNormalMatrix(mat),W={},rep=new Uint32Array(n),de=[],pr=[],I=[],neg=mat.determinant()<0,i;
+  for(i=0;i<n;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(mat);var k=Math.round(v.x*1e5)+','+Math.round(v.y*1e5)+','+Math.round(v.z*1e5),w=W[k];
+    if(w==null){w=W[k]=i;V[i*8]=v.x;V[i*8+1]=v.y;V[i*8+2]=v.z}else{de.push(i);pr.push(w);V.copyWithin(i*8,w*8,w*8+3)}
+    rep[i]=w;v.fromBufferAttribute(nr,i).applyMatrix3(nm).normalize();V[i*8+3]=v.x;V[i*8+4]=v.y;V[i*8+5]=v.z;if(uv){V[i*8+6]=uv.getX(i);V[i*8+7]=uv.getY(i)}
+  }
+  for(i=0;i<(ix?ix.count:n);i+=3){var a=ix?ix.getX(i):i,b=ix?ix.getX(i+1):i+1,c=ix?ix.getX(i+2):i+2;if(rep[a]!==rep[b]&&rep[b]!==rep[c]&&rep[a]!==rep[c])I.push(a,neg?c:b,neg?b:c)}
+  if(!I.length)return null;
+  try{
+    var id=SOL.Manifold.reserveIDs(1),s=new SOL.Manifold(new SOL.Mesh({runOriginalID:Uint32Array.of(id),runIndex:Uint32Array.of(0,I.length),numProp:8,vertProperties:V,triVerts:Uint32Array.from(I),mergeFromVert:Uint32Array.from(de),mergeToVert:Uint32Array.from(pr)}));lixo.push(s);fontes[id]=m;/* o ID diz, no resultado, de que malha veio cada pedaço */
+    return s.status()==='NoError'&&!s.isEmpty()&&s.volume()>0?s:null;
+  }catch(e){return null}
+}
+/* Sólido -> [{mt, veste, g}] por material. fontes[id] = malha de onde veio cada pedaço; dono = malha cuja cor vale pra parede do corte */
+function pedacos(s,fontes,donoDe){
+  var me=s.getMesh(),V=me.vertProperties,np=me.numProp,T=me.triVerts,out=[],por={};
+  for(var r=0;r<me.runOriginalID.length;r++){
+    var f=fontes[me.runOriginalID[r]],pr=f&&f.material.name!=='_corte'?f:donoDe,k=pr.material.uuid,q=por[k];
+    if(!q){q=por[k]={mt:pr.material,veste:pr.userData.veste,P:[],N:[],U:[]};out.push(q)}
+    for(var i=me.runIndex[r];i<me.runIndex[r+1];i+=3){
+      var A=[0,1,2].map(function(j){return T[i+j]*np}),a=new THREE.Vector3(V[A[0]],V[A[0]+1],V[A[0]+2]),b=new THREE.Vector3(V[A[1]],V[A[1]+1],V[A[1]+2]),c=new THREE.Vector3(V[A[2]],V[A[2]+1],V[A[2]+2]),face=b.clone().sub(a).cross(c.clone().sub(a));
+      if(face.length()<1e-14)continue;
+      A.forEach(function(o){var x=V[o+3],y=V[o+4],z=V[o+5],sg=x*face.x+y*face.y+z*face.z<0?-1:1;/* a parede do furo vem com a normal do cortador, virada pra fora dele */
+        q.P.push(V[o],V[o+1],V[o+2]);q.N.push(x*sg,y*sg,z*sg);q.U.push(V[o+6],V[o+7])});
+    }
+  }
+  return out.filter(function(q){return q.P.length}).map(function(q){
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(q.P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(q.N,3));
+    if(!q.veste&&(q.mt.map||q.mt.emissiveMap))g.setAttribute('uv',new THREE.Float32BufferAttribute(q.U,2));
+    return {mt:q.mt,veste:q.veste,g:g};
+  });
+}
+/* Cópia do cortador com IDs novos, onde o pedaço sem cor própria aponta pra peça que está sendo cortada */
+function donoDoCorte(s,fontes,dono,guarda){
+  var me=s.getMesh(),n=me.runOriginalID.length,id=SOL.Manifold.reserveIDs(n),ids=new Uint32Array(n);
+  for(var r=0;r<n;r++){var f=fontes[me.runOriginalID[r]];ids[r]=id+r;fontes[id+r]=f&&f.material.name!=='_corte'?f:dono}
+  return guarda(new SOL.Manifold(new SOL.Mesh({numProp:me.numProp,vertProperties:me.vertProperties,triVerts:me.triVerts,mergeFromVert:me.mergeFromVert,mergeToVert:me.mergeToVert,runIndex:me.runIndex,runOriginalID:ids})));
+}
+function malhaDe(q,nome){var m=new THREE.Mesh(q.g,q.mt);m.name=nome;if(q.veste){m.userData.veste=q.veste;revestir(m)}return m}
+/* Devolve o objeto já cortado (pode ser outro), ou null se não sobrou nada. montar(lista) constrói as peças que cortam. */
+function operar(o,p,montar,aviso){
+  if(!SOL){aviso(null);return o}
+  var lixo=[],fontes={},guarda=function(s){lixo.push(s);return s};
+  function lote(lista,campo){
+    lista=Array.isArray(lista)?lista:[lista];var G=montar(lista),S=[],bx=new THREE.Box3();
+    localMeshes(G).forEach(function(q){var s=solido(q.m,q.mat,lixo,fontes);if(!s){aviso('"'+campo+'": "'+q.m.name+'" não é um volume fechado, ignorei.');return}S.push(s);bx.union(new THREE.Box3().setFromBufferAttribute(q.m.geometry.attributes.position).applyMatrix4(q.mat))});
+    return S.length?{s:S.length>1?guarda(SOL.Manifold.union(S)):S[0],b:bx}:null;
+  }
+  try{
+    var corte=p.cortar?lote(p.cortar,'cortar'):null,dentro=p.intersectar?lote(p.intersectar,'intersectar'):null,L=localMeshes(o),junta=[],mexeu=0;
+    for(var i=0;i<L.length;i++){
+      var m=L[i].m,mat=L[i].mat,bx=new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position).applyMatrix4(mat),toca=corte&&corte.b.intersectsBox(bx);
+      if(!toca&&!dentro&&!p.unir)continue;
+      var s=solido(m,mat,lixo,fontes);
+      if(!s){aviso('"'+(m.name||p.nome)+'" não é um volume fechado: ficou de fora do corte.');continue}
+      if(p.unir&&(toca||dentro)&&L.length>1){/* na união vários donos dividem o mesmo cortador: refaz ele pra parede saber de quem é */
+        if(toca)s=guarda(s.subtract(donoDoCorte(corte.s,fontes,m,guarda)));if(dentro)s=guarda(s.intersect(donoDoCorte(dentro.s,fontes,m,guarda)));
+      }else{if(toca)s=guarda(s.subtract(corte.s));if(dentro)s=guarda(s.intersect(dentro.s))}
+      mexeu++;
+      if(p.unir){junta.push({s:s,m:m});continue}
+      var volta=mat.clone().invert(),qs=pedacos(s,fontes,m);
+      qs.forEach(function(q){q.g.applyMatrix4(volta);if(mat.determinant()<0)for(var a=['position','normal','uv'],j=0;j<3;j++){var t=q.g.attributes[a[j]];if(t)for(var z=t.itemSize,k=0;k<t.count;k+=3)for(var c=0;c<z;c++){var x=t.array[(k+1)*z+c];t.array[(k+1)*z+c]=t.array[(k+2)*z+c];t.array[(k+2)*z+c]=x}}});
+      if(qs.length===1&&qs[0].mt===m.material){m.geometry.dispose();m.geometry=qs[0].g;revestir(m);continue}
+      var novo=null;
+      if(qs.length){novo=new THREE.Group();novo.name=m.name;novo.position.copy(m.position);novo.quaternion.copy(m.quaternion);novo.scale.copy(m.scale);novo.userData=m.userData;m.children.slice().forEach(function(c){novo.add(c)});qs.forEach(function(q){novo.add(malhaDe(q,q.mt===m.material?'corpo':'corte'))})}
+      if(m===o){if(!novo)return null;o=novo}else{var pai=m.parent;if(novo)pai.children[pai.children.indexOf(m)]=novo,novo.parent=pai,m.parent=null;else pai.remove(m)}
+    }
+    if(p.unir&&junta.length){
+      var tudo=junta.length>1?guarda(SOL.Manifold.union(junta.map(function(j){return j.s}))):junta[0].s,partes=pedacos(tudo,fontes,junta[0].m);
+      junta.forEach(function(j){if(j.m!==o)j.m.parent.remove(j.m)});
+      (function poda(g){g.children.slice().forEach(function(c){poda(c);if(!c.isMesh&&!c.children.length)g.remove(c)})})(o);
+      partes.forEach(function(q){o.add(malhaDe(q,slug(q.mt.name)))});
+    }
+    if(!mexeu)aviso('o corte não encosta em nada: confere as posições, que são contadas a partir do "pos" da própria peça.');
+    var sobrou=false;o.traverse(function(m){if(m.isMesh&&m.geometry.attributes.position.count)sobrou=true});return sobrou?o:null;
+  }finally{lixo.forEach(function(s){try{s.delete()}catch(e){}})}
+}
 /* Ordem de montagem: quem se espalha sobre um "alvo" espera ele ficar pronto, não importa a ordem escrita */
 function acharAlvo(list,nome){var i=list.findIndex(function(p){return p&&p.nome===nome});return i>=0?i:list.findIndex(function(p){return p&&p.nome&&slug(p.nome)===slug(nome)})}
 function ordemAlvo(list){
@@ -1164,7 +1250,7 @@ function centrarExtrusoes(spec){
   (function anda(l){(Array.isArray(l)?l:[]).forEach(function(p){
     if(!p||typeof p!=='object'||p.travado)return;
     if(p.tipo==='grupo'){anda(p.partes);return}
-    if(p.tipo!=='extrusao'||p.distribuir||fixas.indexOf(p)>=0)return;
+    if(p.tipo!=='extrusao'||p.distribuir||p.cortar||p.intersectar||fixas.indexOf(p)>=0)return;
     var pl=p.plano||{},nm=vec3(pl.normal,[0,1,0]).normalize(),h=num(p.altura,.05),meio=nm.multiplyScalar((h<0?-1:1)*Math.max(.002,Math.abs(h))/2),c=vec3(pl.origem,[0,0,0]).add(meio);
     if(c.length()<2e-4)return;
     var es=p.escala,e=Array.isArray(es)?es.map(function(v){return num(v,1)||1}):[num(es,1)||1,num(es,1)||1,num(es,1)||1],rt=arr3(p.rot,0),pos=arr3(p.pos,0);
@@ -1207,6 +1293,12 @@ function buildList(list,parent,ctx,top,base){
           o=new THREE.Group();var old=ctx.mat,oldF=ctx.fac,oldV=ctx.vc,oldM=ctx.mn;ctx.mat=mref;ctx.fac=fac;ctx.vc=vc;ctx.mn=mn;ctx.prof++;
           try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF;ctx.vc=oldV;ctx.mn=oldM}
         }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
+        if(p.cortar||p.intersectar||p.unir&&grupo){
+          var quem='"'+(p.nome||t)+'"',c1=!i;
+          o=operar(o,p,function(l){var G=new THREE.Group(),sub={n:ctx.n,prof:ctx.prof+1,mat:'_corte',fac:null,vc:null,mn:null,malhas:ctx.malhas,tri:ctx.tri,warns:c1?ctx.warns:[]};buildList(l,G,sub,ti,pth.concat('corte'));ctx.n=sub.n;return G},
+            function(a){if(a==null){if(!ctx.semSolido)ctx.warns.push('Cortes e uniões ainda não carregaram: o modelo aparece sem eles.');ctx.semSolido=true}else if(c1)ctx.warns.push(quem+': '+a)});
+          if(!o){ctx.warns.push(quem+': o corte apagou a peça inteira.');break}
+        }
         if(p.deformar)deformObject(o,p.deformar,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417);
         if(p.voxelizar){var vx=voxelObject(o,p.voxelizar);if(vx&&!i)ctx.warns.push('"'+(p.nome||t)+'": cubinho pequeno demais pro tamanho da peça, usei '+(+vx.toPrecision(2)).toString().replace('.',',')+' m.')}
         if(!grupo)o.traverse(function(m){if(m.isMesh){ctx.malhas++;ctx.tri+=(m.geometry.index||m.geometry.attributes.position).count/3}});
@@ -1665,7 +1757,7 @@ function toGlb(root,clips){
   return out;
 }
 
-return {FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,centrarExtrusoes:centrarExtrusoes,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,deformObject:deformObject,placements:placements,RAIZ:RAIZ,acharAlvo:acharAlvo,sweepGeo:sweepGeo,voxelGeo:voxelGeo,voxelObject:voxelObject,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
+return {FAZ:FAZ,TEXTURAS:TEXTURAS,readPng:readPng,fromB64:fromB64,MASSA_ALVO:MASSA_ALVO,MASSA_EIXO:MASSA_EIXO,MATDEF:MATDEF,MATS:MATS,MAXNOS:MAXNOS,MAXPROF:MAXPROF,P3:P3,PAL:PAL,PALNAMES:PALNAMES,TIPOS:TIPOS,addrOf:addrOf,applyPalette:applyPalette,applyPatch:applyPatch,arr3:arr3,basisFor:basisFor,buildClips:buildClips,buildList:buildList,buildSpec:buildSpec,centrarExtrusoes:centrarExtrusoes,chamferBox:chamferBox,clamp01:clamp01,cleanPoly:cleanPoly,coreMat:coreMat,countTris:countTris,crackedGeos:crackedGeos,crc32:crc32,crease:crease,curveGeo:curveGeo,deformObject:deformObject,placements:placements,usarSolidos:usarSolidos,precisaSolidos:precisaSolidos,RAIZ:RAIZ,acharAlvo:acharAlvo,sweepGeo:sweepGeo,voxelGeo:voxelGeo,voxelObject:voxelObject,cutPoly:cutPoly,defineMat:defineMat,edgeDist:edgeDist,ensureNames:ensureNames,extrudeGeo:extrudeGeo,f2:f2,fbxBytes:fbxBytes,findPart:findPart,fmtSpec:fmtSpec,frameGeo:frameGeo,freeContourGeo:freeContourGeo,gearGeo:gearGeo,getMat:getMat,growBranches:growBranches,growRoots:growRoots,hasLocked:hasLocked,insetPoly:insetPoly,isPatch:isPatch,leafClusterGeo:leafClusterGeo,leafGeo:leafGeo,lin:lin,loopLen:loopLen,makeCracked:makeCracked,makeExtrusion:makeExtrusion,makePart:makePart,massaBuild:massaBuild,massaForms:massaForms,massaGeo:massaGeo,massaMesh:massaMesh,matKey:matKey,mergeGeos:mergeGeos,mirrorCopy:mirrorCopy,nodeRef:nodeRef,nodesOn:nodesOn,num:num,organicBlobGeo:organicBlobGeo,organicFoliageGeo:organicFoliageGeo,parseHex:parseHex,pathKey:pathKey,pathLocked:pathLocked,pathOf:pathOf,pngBytes:pngBytes,polyArea:polyArea,polyIn:polyIn,rad:rad,reflectXf:reflectXf,registerSpecMaterials:registerSpecMaterials,rng:rng,rockGeo:rockGeo,roundShape:roundShape,slug:slug,taperGeo:taperGeo,toFbx:toFbx,toGlb:toGlb,trackAnim:trackAnim,trunkGeo:trunkGeo,tubeGeo:tubeGeo,vec3:vec3};
 }
 return {criar:criar};
 });

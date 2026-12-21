@@ -448,6 +448,10 @@ var FAZ=M.FAZ, MATDEF=M.MATDEF, MAXNOS=M.MAXNOS, MAXPROF=M.MAXPROF, PAL=M.PAL, P
   extrudeGeo=M.extrudeGeo, f2=M.f2, findPart=M.findPart, fmtSpec=M.fmtSpec, hasLocked=M.hasLocked, isPatch=M.isPatch, lin=M.lin, nodeRef=M.nodeRef,
   nodesOn=M.nodesOn, num=M.num, parseHex=M.parseHex, pathKey=M.pathKey, pathLocked=M.pathLocked, pathOf=M.pathOf, rad=M.rad, registerSpecMaterials=M.registerSpecMaterials,
   slug=M.slug, toFbx=M.toFbx, trackAnim=M.trackAnim, RAIZ=M.RAIZ, acharAlvo=M.acharAlvo;
+/* Biblioteca de sólidos (cortar, unir): vem da internet em segundo plano. Se o modelo aberto usa, ele é refeito quando ela chega. */
+var solidosProntos=import('https://cdn.jsdelivr.net/npm/manifold-3d@4.0.0/manifold.js').then(function(m){return m.default()}).then(function(W){
+  W.setup();M.usarSolidos(W);if(S.kind==='spec'&&S.spec&&M.precisaSolidos(S.spec))applySpec(S.spec,{fit:false,noHist:true});return true;
+}).catch(function(){if(S.spec&&M.precisaSolidos(S.spec))log('Não consegui carregar os cortes e uniões (sem internet?). O modelo aparece sem eles.','bad');return false});
 /* campos da raiz que valem pro modelo todo; o que faltar vem de "antes" */
 function raizDe(d,antes){var r={};RAIZ.forEach(function(k){var v=d[k]!=null?d[k]:antes&&antes[k];if(v!=null)r[k]=v});return r}
 var KIT=GU.KIT, RULES=GU.RULES, PATCH=GU.PATCH, palText=GU.palText, guideText=GU.guideText;
@@ -964,7 +968,7 @@ function renderDrafts(){
 }
 
 /* ---------- itens salvos: pedaço de modelo reutilizável, com materiais e animação ---------- */
-function eachNode(n,fn){fn(n);(n.partes||[]).forEach(function(q){if(q)eachNode(q,fn)})}
+function eachNode(n,fn){fn(n);[n.partes,n.cortar,n.intersectar].forEach(function(l){(Array.isArray(l)?l:l?[l]:[]).forEach(function(q){if(q)eachNode(q,fn)})})}
 function matNames(n,fn){/* fn(nome) devolve o nome a usar */
   eachNode(n,function(q){if(typeof q.material==='string')q.material=fn(q.material);else if(q.material&&q.material.base)q.material.base=fn(q.material.base);
     if(typeof q.miolo==='string')q.miolo=fn(q.miolo);else if(q.miolo&&q.miolo.base)q.miolo.base=fn(q.miolo.base)});
@@ -1434,7 +1438,7 @@ function wrapSel(){
 }
 function ungroupSel(){
   var r=curRef();if(!r||r.n.tipo!=='grupo'||blocked([S.sel],true))return;
-  if(r.n.deformar||r.n.voxelizar){log('Esse grupo é deformado ou voxelizado por inteiro: desfazer mudaria a forma.','warn');return}
+  if(r.n.deformar||r.n.voxelizar||r.n.cortar||r.n.intersectar||r.n.unir){log('Esse grupo é cortado, unido ou deformado por inteiro: desfazer mudaria a forma.','warn');return}
   if(r.n.espelhar||copias(r.n)>1||r.n.distribuir){log('Esse grupo é repetido ou espelhado: desfazer perderia as cópias.','warn');return}
   edit(function(spec,q){
     var g=q.n,kids=(g.partes||[]).slice(),up=S.sel.length>1?nodeRef(spec,S.sel.slice(0,-1)).n:null;
@@ -1444,6 +1448,7 @@ function ungroupSel(){
 /* Muda o ponto em que o grupo gira sem mover nada na tela. at(grupo) devolve o ponto em coordenadas do grupo. */
 function setPivot(path,c){
   if(!c||blocked([path]))return;
+  if(nodeRef(S.spec,path).n.cortar||nodeRef(S.spec,path).n.intersectar){log('Esse grupo tem corte medido a partir do pivô. Não mexi.','warn');return}
   if(nodeRef(S.spec,path).n.distribuir){log('Esse grupo é distribuído: trocar o pivô tiraria as cópias do lugar. Não mexi.','warn');return}
   if(nodeRef(S.spec,path).n.partes.some(function(n){return n.espelhar})){log('Esse grupo tem peça espelhada, que usa o pivô como espelho. Não mexi.','warn');return}
   edit(function(spec){

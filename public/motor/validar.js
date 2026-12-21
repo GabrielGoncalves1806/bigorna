@@ -52,7 +52,7 @@ function criar(THREE,M){
     }
     /* escondidas: inteiras dentro de uma caixa maciça e reta */
     var cx=P.filter(function(p){
-      if(p.n.tipo&&p.n.tipo!=='caixa'||!p.o.isMesh||p.o.material.transparent)return false;
+      if(p.n.tipo&&p.n.tipo!=='caixa'||p.n.cortar||p.n.intersectar||!p.o.isMesh||p.o.material.transparent)return false;
       var t=(p.n.tamanho||[]).map(Number),s=p.b.getSize(new THREE.Vector3()),v=Math.abs(p.o.matrixWorld.determinant())*(t[0]||.1)*(t[1]||.1)*(t[2]||.1);return Math.abs(s.x*s.y*s.z-v)<v*.02;
     });vistos={};
     if(P.length<=2500)poucos(uma(P.filter(function(p){return p.dentro=cx.filter(function(c){return c.o!==p.o&&c.b.clone().expandByScalar(-.001).containsBox(p.b)})[0]})),function(p){add('aviso','Está toda dentro de "'+p.dentro.end+'" e não aparece.',p.end)});

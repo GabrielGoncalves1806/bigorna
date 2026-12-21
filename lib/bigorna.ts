@@ -2,6 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as TRES from 'three';
+import Manifold from 'manifold-3d';
 import Motor from '../public/motor/bigorna.js';
 import Guia from '../public/motor/guia.js';
 import Validar from '../public/motor/validar.js';
@@ -9,6 +10,10 @@ import Vistas from '../public/motor/vistas.js';
 
 // three r128 é UMD: dependendo de quem empacota, vem direto ou em .default
 const THREE: any = (TRES as any).default ?? TRES;
+
+/** Biblioteca de sólidos (cortar, unir): carrega uma vez por processo, e depois tudo é síncrono. */
+const solidos = await Manifold();
+solidos.setup();
 
 export type Spec = { nome?: string; partes: any[]; [k: string]: any };
 export class ErroDeSpec extends Error {}
@@ -32,7 +37,7 @@ export function lerSpec(v: unknown): Spec {
 
 /** Motor novo a cada pedido: os materiais de uma spec não podem vazar pra outra. */
 export function motor() {
-  return Motor.criar(THREE);
+  return Motor.criar(THREE, { manifold: solidos });
 }
 
 export function montar(spec: Spec) {
@@ -113,7 +118,7 @@ export async function baixarImagens(spec: Spec): Promise<Spec> {
     dono[campo] = await pegos.get(url);
   };
   for (const [k, m] of Object.entries(spec.materiais ?? {})) await mat(m, `material ${k}`);
-  const porPeca = async (l: any[]) => { for (const p of l ?? []) { if (!p || typeof p !== 'object') continue; await mat(p.material, p.nome ?? 'peça'); if (p.tipo === 'grupo') { await mat(p.material, p.nome ?? 'grupo'); await porPeca(p.partes); } } };
+  const porPeca = async (l: any[]) => { for (const p of l ?? []) { if (!p || typeof p !== 'object') continue; await mat(p.material, p.nome ?? 'peça'); if (p.tipo === 'grupo') { await porPeca(p.partes); } for (const c of [p.cortar, p.intersectar]) if (c) await porPeca([c].flat());  } };
   await porPeca(spec.partes);
   return spec;
 }

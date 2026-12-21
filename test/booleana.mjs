@@ -1,0 +1,53 @@
+// cortar, intersectar e unir: volume certo, malha fechada, cor de cada parede, animação e a página aberta do disco.
+import puppeteer from 'puppeteer-core';
+import Manifold from 'manifold-3d';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const here = dirname(fileURLToPath(import.meta.url)), req = createRequire(import.meta.url), T = req('three'), W = await Manifold(); W.setup();
+const [Motor, Guia, Validar] = ['bigorna', 'guia', 'validar'].map(n => req('../public/motor/' + n + '.js'));
+let fails = 0; const is = (c, m, x) => { if (!c) fails++; console.log((c ? '  ok    ' : '  FALHA ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x)?.slice(0, 400))) };
+const monta = (s, op = { manifold: W }) => { s = structuredClone(s); const M = Motor.criar(T, op), w = M.registerSpecMaterials(s); M.ensureNames(s.partes); const r = M.buildSpec(s), clips = M.buildClips(s, r.root, r.warns); r.root.updateMatrixWorld(true); return { M, s, root: r.root, w: w.concat(r.warns).filter(q => !/^Subi/.test(q)), clips } };
+/* todos os triângulos no mundo: volume, e se cada aresta tem par */
+const mede = m => { const E = {}, a = new T.Vector3(); let vol = 0, tri = 0; const cor = {}; m.root.traverse(o => { if (!o.isMesh) return; const g = o.geometry, p = g.attributes.position, n = g.attributes.normal; for (let i = 0, c = g.index ? g.index.count : p.count; i < c; i += 3) { const id = [0, 1, 2].map(k => g.index ? g.index.getX(i + k) : i + k), v = id.map(k => a.clone().fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld)), k = v.map(q => q.toArray().map(z => Math.round(z * 2e4)).join()); vol += v[0].dot(v[1].clone().cross(v[2])) / 6; tri++; const f = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])); cor[o.material.name] = (cor[o.material.name] || 0) + f.length() / 2; const nm = a.clone().fromBufferAttribute(n, id[0]).applyNormalMatrix(new T.Matrix3().getNormalMatrix(o.matrixWorld)); if (f.length() > 1e-6 && nm.dot(f) < 0) m.avesso = (m.avesso || 0) + 1; if (new Set(k).size === 3) k.forEach((q, j) => { const r = q + '|' + k[(j + 1) % 3]; E[r] = (E[r] || 0) + 1 }) } }); return { vol, tri, cor, avesso: m.avesso || 0, fechada: Object.keys(E).every(q => E[q.split('|').reverse().join('|')] === E[q]) } };
+const cx = (t, o) => ({ nome: 'c', tipo: 'caixa', tamanho: t, chanfro: 0, ...o }), perto = (a, b, e = 1e-4) => Math.abs(a - b) < e;
+
+console.log('kit inteiro vira sólido');
+{ const P = { massa: { bolas: [[0, 0, 0, .2], [.2, .1, 0, .1]] }, curva: { pontos: [[0, 0, 0], [0, .3, .1], [.2, .5, 0]] }, cinta: { pontos: [[0, 0, 0], [0, .3, .1], [.2, .5, 0]] }, tronco: { pontos: [[0, 0, 0], [0, .6, .1]], ramos: { n: 3 } }, contorno: { contorno: [[0, 0], [.2, 0], [.1, .2]] }, rachada: { contorno: [[-.2, -.2], [.2, -.2], [.2, .2], [-.2, .2]], espessura: .05 }, lamina: { contorno: [[-.1, -.2], [.1, -.2], [0, .2]] }, aneis: { aneis: [{ y: 0, raio: .2 }, { y: .3, raio: 0 }] }, malha: { pontos: [[0, 0, 0], [.2, 0, 0], [0, 0, .2], [0, .2, 0]] }, varredura: { perfil: [[-.05, 0], [0, .05], [.05, 0]], pontos: [[0, 0, 0], [0, .3, .1]] }, afunilada: { topo: [.1, .1] }, extrusao: { plano: {}, forma: { tipo: 'circulo', r: .1 }, altura: .2 }, moldura: { parede: .03 } };
+  const ruins = Motor.criar(T).TIPOS.filter(t => t !== 'grupo' && t !== 'decalque').filter(tipo => monta({ partes: [{ nome: 'x', tipo, ...P[tipo], intersectar: cx([9, 9, 9]) }] }).w.length); is(!ruins.length, 'todos os tipos com volume entram no corte', ruins) }
+
+console.log('cortar');
+{ const m = monta({ partes: [cx([1, 1, 1], { material: 'osso', cortar: [{ ...cx([.4, 2, .4]), material: 'laranja' }] })] }), r = mede(m);
+  is(perto(r.vol, 1 - .16) && r.fechada && !r.avesso, 'furo quadrado tira o volume exato e fecha', r); is(perto(r.cor.laranja, 1.6) && perto(r.cor.osso, 6 - .32), 'a parede do furo pega a cor do cortador', r.cor);
+  const s = mede(monta({ partes: [cx([1, 1, 1], { material: 'osso', cortar: cx([.4, 2, .4]) })] })); is(perto(s.vol, .84) && Object.keys(s.cor).join() === 'osso', 'sem cor, fica da cor da peça; e aceita uma peça solta, sem lista', s.cor);
+  const l = mede(monta({ partes: [cx([1, 1, 1], { pos: [3, 1, 0], rot: [20, 30, 40], escala: 2, espelhar: 'x', cortar: { tipo: 'grupo', partes: [cx([.2, 2, .2], { repetir: { n: 3, passo: [.3, 0, 0] }, pos: [-.3, 0, 0] })] } })] })); is(perto(l.vol, 2 * 8 * (1 - 3 * .04), 1e-3) && l.fechada && !l.avesso, 'gira, escala, espelha e repete junto com a peça', l);
+  const cano = monta({ partes: [{ nome: 'c', tipo: 'cilindro', tamanho: [.2, 1], lados: 24, cortar: { tipo: 'cilindro', tamanho: [.15, 2], lados: 24 } }] }); let torto = 0; cano.root.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position, n = o.geometry.attributes.normal; for (let i = 0; i < p.count; i++) { if (Math.abs(n.getY(i)) > .5) continue; const x = p.getX(i), z = p.getZ(i), q = Math.hypot(x, z), d = (n.getX(i) * x + n.getZ(i) * z) / q; if (q > .19 ? d < .97 : d > -.97) torto++ } }); is(!torto, 'superfície curva continua lisa por fora e por dentro', torto) }
+{ const g = { nome: 'casa', tipo: 'grupo', rot: [0, 30, 0], partes: [cx([1, 1, 1], { nome: 'a', material: 'osso' }), { nome: 'h', tipo: 'grupo', pos: [0, 1, 0], rot: [0, 90, 0], partes: [cx([1, 1, 1], { nome: 'b', material: 'laranja' })] }], cortar: [cx([.5, 3, .5], { pos: [0, .5, 0] })] }, m = monta({ partes: [g], animacoes: { ligada: [{ alvo: 'casa/h/b', faz: 'girar', eixo: 'y' }] } }), r = mede(m);
+  is(perto(r.vol, 1.5) && r.cor.osso > 5 && r.cor.laranja > 5, 'corte em grupo atravessa todas as peças, cada uma com sua cor', r); is(m.clips[0].clip.tracks.length === 1 && !m.w.length, 'e a peça de dentro ainda anima', m.w) }
+{ const f = monta({ materiais: { t: { base: 'madeira', textura: 'veio' } }, partes: [cx([1, 1, 1], { material: 't', deformar: { entortar: [.3, 0] }, cortar: { ...cx([.4, 2, .4]), material: 'laranja' } })] }), r = mede(f); let semUv = 0; f.root.traverse(o => { if (o.isMesh && o.material.map && !o.geometry.attributes.uv) semUv++ }); is(r.fechada && !semUv && r.cor.t > 4, 'textura e deformar funcionam em peça furada', r);
+  const g = f.M.toGlb(f.root, []), j = JSON.parse(new TextDecoder().decode(g.subarray(20, 20 + new DataView(g.buffer).getUint32(12, true)))); is(j.meshes.length === 2 && j.materials.length === 2, 'no GLB saem os dois materiais', j.materials.map(q => q.name)) }
+
+console.log('intersectar e unir');
+{ const r = mede(monta({ partes: [cx([1, 1, 1], { intersectar: [cx([1, 1, 1], { pos: [.5, 0, 0] }), cx([.1, .1, .1], { pos: [-.2, 0, 0] })] })] })); is(perto(r.vol, .501) && r.fechada, 'intersectar deixa só o que está dentro', r) }
+{ const g = u => ({ nome: 'g', tipo: 'grupo', ...u, partes: [cx([1, 1, 1], { nome: 'a', material: 'osso' }), cx([1, 1, 1], { nome: 'b', material: 'laranja', pos: [.5, .25, .25] })] }), solto = mede(monta({ partes: [g({})] })), m = monta({ partes: [g({ unir: true, cortar: cx([.1, 4, .1], { pos: [.25, 0, 0] }) })] }), r = mede(m);
+  const v = 2 - .5 * .75 * .75 - .0125; is(perto(solto.vol, 2) && perto(r.vol, v, 1e-3) && r.fechada && !r.avesso, 'unir tira o volume repetido e fecha numa casca só', [r.vol, v, r.fechada]); is(r.cor.osso > 2 && r.cor.laranja > 2 && !r.cor._corte && Object.keys(r.cor).length === 2, 'cada parte com o seu material, inclusive na parede do furo', r.cor);
+  const d = monta({ partes: [g({ unir: true })].map(q => { q.partes.push({ nome: 'logo', tipo: 'decalque', pixels: ['a'], paleta: { a: '#fff' }, tamanho: [.1, .1], pos: [0, 0, .501] }); return q }) }); let dec = 0; d.root.traverse(o => { if (o.isMesh && /decalque/.test(o.material.name)) dec++ }); is(dec === 1 && d.w.some(q => /volume fechado/.test(q)), 'decalque continua lá, com aviso', d.w) }
+
+console.log('avisos');
+{ const av = (o, op) => monta({ partes: [cx([1, 1, 1], o)] }, op).w.join(' ');
+  is(/não encosta/.test(av({ cortar: cx([.1, .1, .1], { pos: [5, 0, 0] }) })), 'corte que não encosta'); is(/apagou a peça inteira/.test(av({ cortar: cx([3, 3, 3]) })), 'corte que apaga tudo'); is(/não carregaram/.test(av({ cortar: cx([.1, 2, .1]) }, {})) && !av({}, {}), 'sem a biblioteca avisa, e quem não usa nem percebe');
+  const c = monta({ partes: [cx([1, 1, 1], { pos: [0, .5, 0], cortar: cx([.8, 2, .8]) }), cx([.2, .2, .2], { nome: 'dentro', pos: [0, .1, 0] })] }); is(!Validar.criar(T, c.M).validar(c.s, c.root, c.w).some(q => /não aparece/.test(q.texto)), 'peça dentro de caixa furada não é dada como escondida');
+  is(/"cortar"/.test(Guia.criar(c.M).KIT) && /"unir"/.test(Guia.criar(c.M).KIT), 'guia ensina') }
+
+console.log('página aberta do disco');
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal'] });
+try {
+  const page = await browser.newPage(); page.on('pageerror', e => is(false, 'erro na página: ' + e.message)); await page.setViewport({ width: 1400, height: 900 });
+  await page.evaluateOnNewDocument(() => { const t = setInterval(() => { if (window.THREE && !window.__h) { window.__h = 1; clearInterval(t); const add = THREE.Object3D.prototype.add; THREE.Object3D.prototype.add = function (o) { if (o && o.userData && o.userData.built) window.__root = o; return add.apply(this, arguments) } } }, 1) });
+  await page.goto(pathToFileURL(resolve(here, '../public/index.html')).href, { waitUntil: 'domcontentloaded' });
+  await page.$eval('#specTxt', (e, v) => { e.value = v }, JSON.stringify({ nome: 'furada', partes: [cx([1, 1, 1], { nome: 'bloco', pos: [0, .5, 0], material: 'osso', cortar: { ...cx([.4, 2, .4]), material: 'laranja' } })] })); await page.$eval('#bApply', b => b.click());
+  await page.waitForFunction(() => { let n = 0; window.__root && __root.traverse(o => { if (o.isMesh) n++ }); return n === 2 }, { timeout: 15000 }).then(() => is(true, 'aplicou antes de a biblioteca chegar, e o furo aparece sozinho'), () => is(false, 'o furo não apareceu'));
+  await page.evaluate(() => [...document.querySelectorAll('.titem')].find(l => l.children[1].textContent === 'bloco').click()); await page.$eval('#xp0', e => { e.value = '2'; e.dispatchEvent(new Event('change')) });
+  const b = await page.evaluate(() => { __root.updateMatrixWorld(true); return new THREE.Box3().setFromObject(__root).getCenter(new THREE.Vector3()).toArray() }), sp = JSON.parse(await page.$eval('#specTxt', e => e.value)); is(perto(b[0], 2, 1e-3) && sp.partes[0].cortar, 'mover a peça leva o furo junto', b);
+} finally { await browser.close() }
+console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

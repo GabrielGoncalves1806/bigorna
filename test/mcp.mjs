@@ -36,6 +36,7 @@ try {
   is((await usa('validar_spec', { spec: { nome: 'vazia' } })).isError, 'spec sem peças é erro legível');
   const im = (await usa('renderizar_vistas', { spec: sofa, tamanho: 512 })).content[0]; is(im.type === 'image' && Buffer.from(im.data, 'base64').subarray(1, 4).toString() === 'PNG', 'renderizar_vistas devolve PNG');
   const fo = await usa('renderizar_vistas', { spec: sofa, tamanho: 512, foco: sofa.partes[0].nome }), fj = JSON.parse(txt(fo, 1)); is(fo.content[0].type === 'image' && fj.foco === sofa.partes[0].nome && fj.quadro_m > 0 && fj.regua_m > 0, 'renderizar_vistas enquadra o foco e diz a régua', fj);
+  { const furo = { partes: [{ nome: 'b', tipo: 'caixa', tamanho: [1, 1, 1], pos: [0, .5, 0], material: 'osso', cortar: { tipo: 'cilindro', tamanho: [.2, 2], material: 'laranja' } }] }, r = JSON.parse(txt(await usa('validar_spec', { spec: furo }))); is(r.ok && !r.problemas.length && r.resumo.malhas === 2, 'corte de verdade funciona no servidor', r); const g = await fetch(base + '/api/glb', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(furo) }); is(g.ok && JSON.parse(Buffer.from(await g.arrayBuffer()).subarray(20).toString('latin1').split('\0')[0].match(/^{.*}/)[0]).materials.length === 2, 'e na rota do GLB') }
   const fe = await usa('renderizar_vistas', { spec: sofa, foco: 'nao_existe' }); is(fe.isError && /Não achei "nao_existe"/.test(txt(fe)), 'foco que não existe é erro legível', txt(fe));
   const solta = JSON.parse(txt(await usa('validar_spec', { nome: 'solta', partes: [{ nome: 'a', tipo: 'caixa', pos: [0, .1, 0] }] }))); is(solta.resumo.nome === 'solta' && solta.ok, 'aceita a spec sem o envelope {"spec": ...}', solta);
   const vz = await usa('renderizar_vistas', { tamanho: 512 }); is(vz.isError && /Faltou a spec/.test(txt(vz)), 'sem spec nenhuma, o erro explica o formato', txt(vz));
@@ -57,6 +58,7 @@ try {
   console.log('interface');
   const h = await (await fetch(base + '/')).text(); is(h.includes('<title>Bigorna</title>') && (await Promise.all(['bigorna', 'guia'].map(n => fetch(`${base}/motor/${n}.js`)))).every(q => q.ok), 'a raiz do site abre a ferramenta, sem pedir token');
   is(JSON.stringify(JSON.parse(readFileSync(resolve(raiz, '.next/server/app/api/mcp/route.js.nft.json'), 'utf8')).files).includes('exemplos/sofa.spec.json'), 'os exemplos vão junto no deploy');
+  for (const r of ['mcp', 'glb']) is(/manifold\.wasm/.test(readFileSync(resolve(raiz, `.next/server/app/api/${r}/route.js.nft.json`), 'utf8')), `o .wasm dos cortes vai junto em /api/${r}`);
 } finally { srv.kill() }
 const p2 = porta + 1 > 65535 ? porta - 1 : porta + 1, s2 = await sobe({ BIGORNA_MCP_TOKEN: '' }, p2); s2.removeAllListeners('exit');
 try { const r = await fetch(`http://127.0.0.1:${p2}/api/mcp`, { method: 'POST', headers: { Authorization: 'Bearer ' } }); is(r.status === 401, 'sem a variável configurada, ninguém entra', r.status) } finally { s2.kill() }
