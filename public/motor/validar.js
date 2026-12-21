@@ -41,11 +41,14 @@ function criar(THREE,M){
       var pai=P.map(function(_,i){return i}),raiz=function(i){while(pai[i]!==i)i=pai[i]=pai[pai[i]];return i},perto=P.map(function(p){return p.b.clone().expandByScalar(tol)});
       for(var i=0;i<P.length;i++)for(var j=i+1;j<P.length;j++)if(perto[i].intersectsBox(P[j].b))pai[raiz(i)]=raiz(j);
       var chao=all.min.y+tol,ok={},vol={};P.forEach(function(p,i){var r=raiz(i);if(p.b.min.y<=chao)ok[r]=1;vol[r]=(vol[r]||0)+1});
-      var fixas=P.filter(function(_,i){return ok[raiz(i)]});vistos={};
-      poucos(uma(P.filter(function(_,i){return !ok[raiz(i)]})),function(p){
-        var d=Math.min.apply(null,fixas.map(function(f){var g=['x','y','z'].map(function(a){return Math.max(0,f.b.min[a]-p.b.max[a],p.b.min[a]-f.b.max[a])});return Math.hypot(g[0],g[1],g[2])}));
-        add('aviso','Está flutuando, a '+m2(d)+' m do resto do modelo.',p.end);
-      });
+      var fixas=P.filter(function(_,i){return ok[raiz(i)]}),dist=function(p,l){return Math.min.apply(null,l.map(function(f){var g=['x','y','z'].map(function(a){return Math.max(0,f.b.min[a]-p.b.max[a],p.b.min[a]-f.b.max[a])});return Math.hypot(g[0],g[1],g[2])}))};vistos={};
+      poucos(uma(P.filter(function(_,i){return !ok[raiz(i)]})),function(p){add('aviso','Está flutuando, a '+m2(dist(p,fixas))+' m do resto do modelo.',p.end)});
+      /* soltas no chão: um conjunto pequeno perto do principal costuma ser peça que devia estar presa (clipe longe do crachá); dois móveis do mesmo porte não */
+      var cj={};P.forEach(function(p,i){var r=raiz(i);if(!ok[r])return;(cj[r]=cj[r]||{r:r,b:new THREE.Box3(),l:[]}).b.union(p.b);cj[r].l.push(p)});
+      var tam=function(c){var s=c.b.getSize(new THREE.Vector3());return Math.max(s.x,s.y,s.z)},lc=Object.keys(cj).map(function(k){return cj[k]}).sort(function(a,b){return tam(b)-tam(a)});
+      if(lc.length>1){var pri=lc[0],tp=tam(pri);vistos={};
+        poucos(uma(lc.slice(1).filter(function(c){return tam(c)<tp*.25&&dist({b:c.b},pri.l)<tp}).map(function(c){return c.l[0]})),function(p){add('aviso','Está solta no chão, a '+m2(dist(p,pri.l))+' m do resto do modelo, sem encostar em nada.',p.end)});
+      }
     }
     /* escondidas: inteiras dentro de uma caixa maciça e reta */
     var cx=P.filter(function(p){

@@ -90,6 +90,9 @@ const cx = (nome, pos, o) => ({ nome, tipo: 'caixa', tamanho: [.4, .4, .4], pos,
 is(!valida({ partes: [cx('a', [0, .2, 0]), cx('b', [0, .6, 0])] }).length, 'modelo certo não reclama de nada');
 { const l = valida({ partes: [cx('a', [0, .2, 0]), { nome: 'g', tipo: 'grupo', pos: [0, 1.5, 0], partes: [cx('b', [0, 0, 0])] }] }); is(tem(l, /flutuando, a 0,9 m/, 'aviso', 'g/b'), 'acha peça flutuando e diz a distância', l) }
 is(!valida({ partes: [cx('mesa', [0, .2, 0]), cx('cadeira', [2, .2, 0])] }).length, 'dois móveis no chão não são "flutuando"');
+{ const cracha = { nome: 'cracha', tipo: 'caixa', tamanho: [.06, .003, .09], pos: [0, .0015, 0] }, clipe = (x) => ({ nome: 'clipe', tipo: 'caixa', tamanho: [.012, .003, .02], pos: [x, .0015, 0] });
+  is(tem(valida({ partes: [cracha, clipe(.07)] }), /solta no chão, a 0,03 m/, 'aviso', 'clipe'), 'acha peça pequena solta no chão (clipe longe do crachá)', valida({ partes: [cracha, clipe(.07)] }));
+  is(!valida({ partes: [cracha, clipe(.035)] }).length, 'clipe encostado no crachá não reclama') }
 is(tem(valida({ partes: [cx('a', [0, .2, 0]), cx('b', [0, -.5, 0])] }), /abaixo do chão/, 'aviso', 'b'), 'acha peça enterrada');
 is(tem(valida({ partes: [cx('a', [0, .2, 0]), { nome: 'b', tipo: 'esfera', tamanho: [.05], pos: [0, .2, 0] }] }), /dentro de "a"/, 'aviso', 'b'), 'acha peça escondida dentro de outra');
 is(tem(valida({ partes: [{ nome: 'a', tipo: 'inventado' }] }), /não conheço o tipo/, 'erro') && tem(valida({ partes: [{ nome: 'a', tipo: 'caixa', material: 'kriptonita' }] }), /"kriptonita" não existe/, 'erro'), 'tipo e material desconhecidos são erro');
