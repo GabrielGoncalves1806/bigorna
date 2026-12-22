@@ -1468,12 +1468,13 @@ var HUM_FORMAS='olhos olhos_altura olhos_canto nariz_largura nariz_altura nariz_
   };
 function humano(p,mk,idx,warns){
   if(!HUM){warns.push('O corpo humano ainda não carregou: o modelo aparece sem ele.');return new THREE.Group()}
-  var quem='"'+(p.nome||'humano')+'"',H=lerHumano(),so={};['altura','idade','sexo','etnia','musculo','peso','ideal','cabeca','formas','pose','rosto'].forEach(function(k){if(p[k]!=null)so[k]=p[k]});
+  var quem='"'+(p.nome||'humano')+'"',H=lerHumano(),so={};['altura','idade','sexo','etnia','musculo','peso','ideal','cabeca','formas','pose','rosto','roupas'].forEach(function(k){if(p[k]!=null)so[k]=p[k]});
   var chave=JSON.stringify(so),c=humCache[chave];
   if(!c){c=humCache[chave]=montaHumano(H,so,quem);humKeys.push(chave);if(humKeys.length>6)delete humCache[humKeys.shift()]}
   c.avisos.forEach(function(a){warns.push(a)});
   var g=new THREE.Group(),bota=function(m,mat){var q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(m.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(m.n,3));q.setIndex(new THREE.BufferAttribute(new Uint32Array(m.i),1));var o=new THREE.Mesh(q,getMat(mat));o.name=m.nome;g.add(o);return o};
   bota(c.corpo,mk);bota(c.base,matKey(p.roupa_base!=null?p.roupa_base:{cor:'#33373e',rugosidade:.95,lado_duplo:true},idx+'b',warns));
+  c.roupas.forEach(function(r){var d=[].concat(p.roupas)[r.k].material;bota(r,matKey(d==null?{cor:'#4a5560',rugosidade:.92,lado_duplo:true}:typeof d==='object'?Object.assign({lado_duplo:true},d):d,idx+'r'+r.k,warns))});
   if(c.rosto){var pel=matKey({cor:p.sobrancelha||'#3a2519',rugosidade:.8},idx+'s',warns),ir=matKey({cor:p.olhos||'#6b4226',rugosidade:.1},idx+'i',warns),br=matKey({cor:'#e9e2da',rugosidade:.12},idx+'o',warns),pu=matKey({cor:'#0b0706',rugosidade:.06},idx+'u',warns);
     c.rosto.forEach(function(m){bota(m,m.nome.indexOf('iris')===0?ir:m.nome.indexOf('pupila')===0?pu:m.nome.indexOf('olho')===0?br:pel)})}
   /* pele: ponta de dedo, joelho, nariz e bochecha mais corados que o resto */
@@ -1481,6 +1482,26 @@ function humano(p,mk,idx,warns){
     g.userData.cora=c.cora.map(function(e){return {p:e[0],r:[e[1],e[1]*(e[4]||1),e[1]],c:e[3]?la:cr,f:clamp01(e[2]*co*2),b:1}})}
   g.userData.pontos=c.pontos;return g;
 }
+/* ---- folhas de triângulos com atributos: dividir (Loop), cortar por função, vizinhos e normais. Usadas pela roupa ---- */
+function dividir(at,I){
+  var n=at.length,c=at[0].length,E={},viz=at.map(function(){return []}),bor=at.map(function(){return []}),i,k,q;
+  for(i=0;i<I.length;i+=3)for(k=0;k<3;k++){var a=I[i+k],b=I[i+(k+1)%3],o=I[i+(k+2)%3],h=a<b?a*1e6+b:b*1e6+a,e=E[h];if(e)e.o.push(o);else{E[h]={a:a,b:b,o:[o]};viz[a].push(b);viz[b].push(a)}}
+  var ks=Object.keys(E);ks.forEach(function(h){var e=E[h];if(e.o.length===1){bor[e.a].push(e.b);bor[e.b].push(e.a)}});
+  var R=at.map(function(v,i){var r=new Array(c),l=bor[i];if(l.length>1){for(q=0;q<c;q++)r[q]=v[q]*.75+(at[l[0]][q]+at[l[1]][q])*.125;return r}l=viz[i];var m=l.length;if(!m)return v;var be=m===3?3/16:3/(8*m);for(q=0;q<c;q++){var s=0;for(var j=0;j<m;j++)s+=at[l[j]][q];r[q]=v[q]*(1-m*be)+s*be}return r});
+  ks.forEach(function(h){var e=E[h],r=new Array(c),A=at[e.a],B=at[e.b];e.i=R.length;for(q=0;q<c;q++)r[q]=e.o.length>1?.375*(A[q]+B[q])+.125*(at[e.o[0]][q]+at[e.o[1]][q]):(A[q]+B[q])/2;R.push(r)});
+  var J=[],m=function(a,b){return E[a<b?a*1e6+b:b*1e6+a].i};for(i=0;i<I.length;i+=3){var x=I[i],y=I[i+1],z=I[i+2],p=m(x,y),s=m(y,z),t=m(z,x);J.push(x,p,t,p,y,s,t,s,z,p,s,t)}
+  return [R,J];
+}
+function cortarFolha(at,I,h){
+  var H=at.map(h),ja={},J=[],R=at.slice(),meio=function(a,b){var k=a<b?a*1e6+b:b*1e6+a;if(ja[k]!=null)return ja[k];var u=H[a]/(H[a]-H[b]);R.push(at[a].map(function(v,q){return v+(at[b][q]-v)*u}));return ja[k]=R.length-1};
+  for(var i=0;i<I.length;i+=3){var o=[];for(var k=0;k<3;k++){var a=I[i+k],b=I[i+(k+1)%3];if(H[a]<=0)o.push(a);if((H[a]<=0)!==(H[b]<=0))o.push(meio(a,b))}for(k=1;k+1<o.length;k++)J.push(o[0],o[k],o[k+1])}
+  return [R,J];
+}
+/* solda ponto repetido, tira triângulo sem área e joga fora o que ninguém usa */
+function enxugar(at,I){var m={},de=[],R=[],J=[],p=function(o){if(de[o]!=null)return de[o];var v=at[o],k=Math.round(v[0]*1e5)+','+Math.round(v[1]*1e5)+','+Math.round(v[2]*1e5);if(m[k]==null){m[k]=R.length;R.push(v)}return de[o]=m[k]};for(var i=0;i<I.length;i+=3){var a=p(I[i]),b=p(I[i+1]),c=p(I[i+2]);if(a!==b&&b!==c&&a!==c)J.push(a,b,c)}return [R,J]}
+function normais(P,I){var N=new Float32Array(P.length);for(var i=0;i<I.length;i+=3){var a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3,x=P[b]-P[a],y=P[b+1]-P[a+1],z=P[b+2]-P[a+2],u=P[c]-P[a],v=P[c+1]-P[a+1],w=P[c+2]-P[a+2],nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;[a,b,c].forEach(function(o){N[o]+=nx;N[o+1]+=ny;N[o+2]+=nz})}for(i=0;i<N.length;i+=3){var l=Math.hypot(N[i],N[i+1],N[i+2])||1;N[i]/=l;N[i+1]/=l;N[i+2]/=l}return N}
+/* l = vizinhos de cada ponto, b = está na borda, ar = arestas da borda no sentido da face */
+function vizinhos(n,I){var l=[],b=new Uint8Array(n),E={},ar=[];for(var i=0;i<n;i++)l.push([]);for(i=0;i<I.length;i+=3)for(var k=0;k<3;k++){var x=I[i+k],y=I[i+(k+1)%3],h=x<y?x*1e6+y:y*1e6+x;if(E[h])E[h].n++;else{E[h]={a:x,b:y,n:1};l[x].push(y);l[y].push(x)}}Object.keys(E).forEach(function(h){var e=E[h];if(e.n===1){ar.push([e.a,e.b]);b[e.a]=b[e.b]=1}});return {l:l,b:b,ar:ar}}
 function montaHumano(H,p,quem){
   var avisos=[],V3=THREE.Vector3,Q=THREE.Quaternion,N=H.nv,V=new Float32Array(H.V),i,k,v3=function(a){return new V3(a[0],a[1],a[2])};
   function forma(n,w){var f=H.formas[n];if(!f||!w)return;w/=H.esf;for(var i=0;i<f.i.length;i++){var o=f.i[i]*3;V[o]+=f.x[0][i]*w;V[o+1]+=f.x[1][i]*w;V[o+2]+=f.x[2][i]*w}}
@@ -1610,7 +1631,65 @@ function montaHumano(H,p,quem){
   faixas.forEach(function(z){FB=FB.concat(corta(corta(FM,function(o){return PV[o*3+1]-z[1]}),function(o){return z[0]-PV[o*3+1]}));
     /* a pele de baixo some, com uma sobra na borda: sentado ou de perna aberta ela furava o pano */
     var g=.02*A;FC=FC.filter(function(f){return !f.every(function(o){return PB[o]<.3&&PV[o*3+1]>z[0]+g&&PV[o*3+1]<z[1]-g})})});
-  var R={avisos:avisos,corpo:malha('corpo',FC,0,PX),base:malha('roupa_base',FB,.0016*A,PX),rosto:null};
+  /* ---- roupas: folhas de pano tiradas do molde que envolve o corpo, então nascem na medida e já na pose ----
+     Cada ponto guarda: posição na pose (0-2), posição no repouso (3-5, onde se mede e se corta) e quanto é braço (6). */
+  function pano(r,k){
+    /* quem cobre tronco ou é saia passa por fora da calça, a não ser que peça "por_dentro" */
+    var fora=r.por_dentro||r.cobre==='pernas'?0:[].concat(p.roupas).reduce(function(m,q){return q&&q.cobre==='pernas'?Math.max(m,Math.max(.001,num(q.folga,.02))+.009):m},0);
+    var tipo=String(r.cobre||'tronco'),n7=7,at=[],I=[],mp={},nomeR=slug(r.nome||tipo),folga=Math.max(.001,num(r.folga,tipo==='pernas'?.02:.01)),dob=clamp01(num(r.dobras,.5)),ras=r.borda==='rasgada'?1:clamp01(num(r.rasgo,0)),R=rng(num(r.semente,k*3.7+5)),fz=[R()*50,R()*50,R()*50];
+    if(['tronco','pernas','saia'].indexOf(tipo)<0){avisos.push(quem+': roupa "'+nomeR+'": "cobre" é "tronco", "pernas" ou "saia".');return null}
+    var yOmb=rh[no.upperarm01_e].y,yCin=rh[no.spine04].y,yQ=rh[no.upperleg01_e].y,yTor=rh[no.foot_e].y,nk=rh[no.neck01],comp=num(r.comprimento,tipo==='tronco'?0:tipo==='saia'?.35:1),
+      alto=tipo==='tronco'?9:yCin+num(r.sobe,0),baixo=tipo==='tronco'?yCin-.02*A-comp*.1*A:yCin-(yCin-yTor)*Math.max(.05,Math.min(1.02,comp));
+    /* só o pedaço do molde que interessa, com sobra pra cortar */
+    quads(tipo==='saia'?'saia':'molde').forEach(function(f){
+      if(f.every(function(o){return V[o*3+1]>alto+.06*A})||f.every(function(o){return V[o*3+1]<baixo-.06*A})||tipo==='pernas'&&f.some(function(o){return pbr[o]>.4}))return;
+      var a=f.map(function(o){var i=mp[o];if(i==null){i=mp[o]=at.length;at.push([X[o*3],X[o*3+1],X[o*3+2],V[o*3],V[o*3+1],V[o*3+2],pbr[o]])}return i});for(var q=1;q+1<a.length;q++)if(a[0]!==a[q]&&a[q]!==a[q+1]&&a[0]!==a[q+1])I.push(a[0],a[q],a[q+1])});
+    if(!I.length)return null;
+    var niv=Math.max(0,Math.min(2,Math.round(num(r.detalhe,2)))),m=[at,I];for(var z=0;z<niv;z++)m=dividir(m[0],m[1]);at=m[0];I=m[1];
+    /* ruído suave no espaço do repouso: a dobra fica presa no pano */
+    var h3=function(x,y,z){var s=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return s-Math.floor(s)},ruido=function(x,y,z){var X0=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),s=function(t){return t*t*(3-2*t)},a=s(x-X0),b=s(y-Y),c=s(z-Z),l=function(p,q,t){return p+(q-p)*t};
+      return l(l(l(h3(X0,Y,Z),h3(X0+1,Y,Z),a),l(h3(X0,Y+1,Z),h3(X0+1,Y+1,Z),a),b),l(l(h3(X0,Y,Z+1),h3(X0+1,Y,Z+1),a),l(h3(X0,Y+1,Z+1),h3(X0+1,Y+1,Z+1),a),b),c)};
+    var trapo=function(v){return ras?ras*.03*A*(Math.pow(ruido(v[3]*55/A+fz[0],v[4]*9/A,v[5]*55/A+fz[1]),1.6)-.18+.35*(ruido(v[3]*150/A,v[4]*20/A,v[5]*150/A+fz[2])-.5)):0};
+    var corte=[];
+    if(tipo==='tronco'){
+      var ma=clamp01(num(r.manga,0)),dec=r.decote==null?'redondo':String(r.decote),pf=num(r.decote_fundo,dec==='v'?.13*A:dec==='alto'?0:.03*A),lw=.052*A;
+      /* manga: corte perpendicular ao braço, contado do ombro (0) ao pulso (1) */
+      [1,-1].forEach(function(s){var a=rh[no[s>0?'upperarm01_e':'upperarm01_d']],b=rh[no[s>0?'wrist_e':'wrist_d']],d=b.clone().sub(a),l2=d.lengthSq(),L=Math.sqrt(l2);corte.push(function(v){if(v[3]*s<=0||v[6]<.02&&v[3]*s<a.x*s)return -.05;var t=((v[3]-a.x)*d.x+(v[4]-a.y)*d.y+(v[5]-a.z)*d.z)/l2,cava=(v[3]-a.x)*s-.006*A-.16*Math.max(0,v[4]-a.y),u=clamp01(ma/.16);u=u*u*(3-2*u);return cava*(1-u)+(t-ma*.97)*L*u+trapo(v)*(ma?1:.6)})});
+      corte.push(function(v){var f=clamp01((v[5]-nk.z)/(.035*A));f=f*f*(3-2*f);var x=Math.min(1,Math.abs(v[3])/lw),c=dec==='v'?1-x:Math.sqrt(Math.max(0,1-x*x));return v[4]-(nk.y+(dec==='alto'?.03*A:.006*A)-f*pf*c)});
+      if(comp<=0||baixo>yQ-.2*A)corte.push(function(v){return v[6]>.5?-1:baixo-v[4]+trapo(v)});
+    }else{corte.push(function(v){return v[4]-alto});corte.push(function(v){return baixo-v[4]+trapo(v)})}
+    corte.forEach(function(h){m=cortarFolha(at,I,h);at=m[0];I=m[1]});if(!I.length){avisos.push(quem+': roupa "'+nomeR+'": não sobrou pano, confere "comprimento" e "decote".');return null}
+    m=enxugar(at,I);at=m[0];I=m[1];
+    var n=at.length,base=new Float32Array(n*3),i,q;for(i=0;i<n;i++)for(q=0;q<3;q++)base[i*3+q]=at[i][q];
+    var nb=normais(base,I),P2=new Float32Array(n*3),viz=vizinhos(n,I),bufa=clamp01(num(r.bufante,0)),abre=num(r.abre,tipo==='saia'?.12:0);
+    /* folga: cola na cintura e solta no resto; "bufante" enche antes da barra, que fica presa */
+    var fol=function(v,nx){var y=v[4],f=folga;
+      if(tipo==='pernas'){var u=clamp01((yCin-y)/(.09*A));f=.006+(folga-.006)*u;var s=v[3]>0?1:-1;if(nx*s<0)f*=1+.62*nx*s;if(bufa){var d=(y-baixo)/(.075*A);f+=bufa*.034*A*(d<1?Math.sin(clamp01(d)*Math.PI/2):Math.exp(-Math.pow((d-1)/1.7,2)))*(nx*s<0?1+.35*nx*s:1);f*=clamp01(d*2.6+.12)}}
+      else if(tipo==='saia')f=folga+Math.max(0,fora-folga)*clamp01((alto-y)/(.05*A))+abre*Math.max(0,alto-y);
+      else f=folga*(.55+.45*clamp01((yOmb-y)/(.07*A)))+Math.max(0,fora-folga)*clamp01((yCin+.015*A-y)/(.04*A));
+      return f};
+    var F0=new Float32Array(n);for(i=0;i<n;i++){F0[i]=fol(at[i],nb[i*3]);for(q=0;q<3;q++)P2[i*3+q]=base[i*3+q]+nb[i*3+q]*F0[i]}
+    /* o pano não entra no vinco do corpo: alisa, e devolve pra fora o que encostou demais */
+    var voltas=tipo==='saia'?3:Math.round((tipo==='tronco'?14:6)+folga*300);for(z=0;z<voltas;z++){var N2=new Float32Array(P2);for(i=0;i<n;i++){var l=viz.l[i];if(!l.length||viz.b[i])continue;var c=[0,0,0];l.forEach(function(j){for(var q=0;q<3;q++)c[q]+=P2[j*3+q]});for(q=0;q<3;q++)N2[i*3+q]=P2[i*3+q]*.45+c[q]/l.length*.55;
+      var d=0;for(q=0;q<3;q++)d+=(N2[i*3+q]-base[i*3+q])*nb[i*3+q];var mn=Math.min(F0[i],folga)*.6;if(d<mn)for(q=0;q<3;q++)N2[i*3+q]+=nb[i*3+q]*(mn-d)}P2=N2}
+    /* dobras: cristas finas e compridas. No tronco correm na diagonal e juntam na cintura; na saia caem; na calça, em volta do joelho e da barra */
+    if(dob>0){var nn=normais(P2,I);for(i=0;i<n;i++){var v=at[i],x=v[3]/A,y=v[4]/A,w=v[5]/A,am=1,a1,wx=ruido(x*7+fz[0],y*7,w*7)*1.3;
+      if(tipo==='saia'){a1=ruido(Math.atan2(x,w)*5.2+fz[0],y*2.2+wx*.4,fz[1]);am=clamp01((alto-v[4])/(.12*A))*1.25}
+      else if(tipo==='pernas'){var bd=(v[4]-baixo)/(.1*A),jo=Math.abs(v[4]-rh[no.lowerleg01_e].y)/(.09*A);a1=ruido(x*6+fz[0],y*24+wx*1.6+Math.abs(x)*6,w*6+fz[1]);am=.3+.9*Math.exp(-bd*bd*.7)+.55*Math.exp(-jo*jo)+.4*clamp01(1-(yQ-v[4])/(.12*A))*.6}
+      else{var s1=Math.abs(x)*9;a1=ruido(x*5+fz[0],y*17+s1+wx*1.8,w*5+fz[1]);am=.25+1.05*clamp01(1-(v[4]-yCin)/(.2*A))+(v[6]>.3?.5:0)}
+      var cr=1-Math.abs(2*a1-1);cr=cr*cr*(3-2*cr);var e=dob*.0165*A*am*(Math.pow(cr,1.5)-.3);if(e<0)e=Math.max(e,-F0[i]*.55);for(q=0;q<3;q++)P2[i*3+q]+=nn[i*3+q]*e}
+      var N3=new Float32Array(P2);for(i=0;i<n;i++){var l3=viz.l[i];if(viz.b[i]||!l3.length)continue;for(q=0;q<3;q++){var s3=0;l3.forEach(function(j){s3+=P2[j*3+q]});N3[i*3+q]=P2[i*3+q]*.78+s3/l3.length*.22}}P2=N3}
+    /* espessura: a borda vira pra dentro */
+    var fin=normais(P2,I),esp=Math.max(.001,num(r.espessura,.004)),Pf=Array.prototype.slice.call(P2),nov={},din=function(o){if(nov[o]!=null)return nov[o];var j=nov[o]=Pf.length/3;for(var q=0;q<3;q++)Pf.push(P2[o*3+q]-fin[o*3+q]*esp);return j},J=I.slice();
+    viz.ar.forEach(function(e){var a=din(e[0]),b=din(e[1]);J.push(e[1],e[0],a,e[1],a,b)});
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(Pf,3));g.setIndex(J);g.computeVertexNormals();
+    return {nome:nomeR,p:new Float32Array(Pf),n:g.attributes.normal.array,i:J,k:k,
+      /* pele tampada: some, com uma sobra perto das bordas */
+      tampa:function(o){if(tipo==='saia')return false;var v=[0,0,0,V[o*3],V[o*3+1],V[o*3+2],pbr[o]];if(tipo==='pernas'&&pbr[o]>.3)return false;if(tipo==='tronco'&&(V[o*3+1]<baixo+.02*A&&pbr[o]<.5||V[o*3+1]>nk.y))return false;return corte.every(function(h){return h(v)<-.022*A})}};
+  }
+  var vest=(Array.isArray(p.roupas)?p.roupas:p.roupas?[p.roupas]:[]).filter(function(r){return r&&typeof r==='object'}).slice(0,12).map(pano).filter(Boolean);
+  if(vest.length)FC=FC.filter(function(f){return !f.every(function(o){return o<nc&&vest.some(function(r){return r.tampa(o)})})});
+  var R={avisos:avisos,roupas:vest,corpo:malha('corpo',FC,0,PX),base:malha('roupa_base',FB,.0016*A,PX),rosto:null};
   /* ---- marcos do corpo ---- */
   var topo=0,nariz=0,queixo=0,m0=[-9,-9,9];for(i=0;i<nc;i++){if(pc[i]<.5)continue;var vy=V[i*3+1],vz=V[i*3+2];if(vy>m0[0]){m0[0]=vy;topo=i}if(vz>m0[1]&&Math.abs(V[i*3])<.012*A){m0[1]=vz;nariz=i}}
   for(i=0;i<nc;i++)if(Math.abs(V[i*3])<.004*A&&V[i*3+2]>V[nariz*3+2]-.028*A&&V[i*3+1]<V[nariz*3+1]&&V[i*3+1]>V[nariz*3+1]-.06*A&&V[i*3+1]<m0[2]&&pc[i]>.6){m0[2]=V[i*3+1];queixo=i}
@@ -1917,6 +1996,7 @@ function buildList(list,parent,ctx,top,base){
         else if(!grupo&&mf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&!m.material.map)stainMesh(m,mf,msz,sem,modo)});
         else if(!grupo&&vf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent)tintMesh(m,vf,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)});
         var pin=!grupo&&p.pintura&&!SEMFACE_COR[t]?lerPintura(p,i?[]:ctx.warns):null;if(o.userData.cora)pin=o.userData.cora.concat(pin||[]);if(pin)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&(t!=='humano'||m.name==='corpo'))m.userData.pintura=pin});
+        if(t==='humano')o.traverse(function(m){var d=m.isMesh&&m.name!=='corpo'&&MATDEF[m.material.name];if(d&&d.tx&&!m.material.map){encaixar(m,d.tx.escala,sem,'plano',false);textureMesh(m,d.tx,0,0,sem,'plano')}});
         if(pel)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)m.userData.pelo=pel});
         if(o.userData.aberta&&!i)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': a malha tem buraco, confere se alguma face ficou faltando.');
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
