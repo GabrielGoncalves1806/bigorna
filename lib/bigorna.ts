@@ -7,6 +7,7 @@ import * as TRES from 'three';
 import Manifold from 'manifold-3d';
 import Motor from '../public/motor/bigorna.js';
 import Humano from '../public/motor/humano.js';
+import Rosto from '../public/motor/rosto.js';
 import Guia from '../public/motor/guia.js';
 import Validar from '../public/motor/validar.js';
 import Vistas from '../public/motor/vistas.js';
@@ -37,6 +38,8 @@ export function lerSpec(v: unknown): Spec {
   if (!Array.isArray(s.partes) || !s.partes.length) throw new ErroDeSpec('A spec precisa da lista "partes" com pelo menos uma peça. Chame a ferramenta guia pra ver o formato.');
   return s;
 }
+
+(Humano as any).rosto = Rosto;
 
 /** Motor novo a cada pedido: os materiais de uma spec não podem vazar pra outra. */
 export function motor() {

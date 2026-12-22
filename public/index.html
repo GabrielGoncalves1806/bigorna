@@ -505,8 +505,8 @@ var solidosProntos=import('https://cdn.jsdelivr.net/npm/manifold-3d@4.0.0/manifo
 var humanoPronto=null;
 function pedeHumano(s){
   if(humanoPronto||!M.precisaHumano(s))return humanoPronto;
-  return humanoPronto=new Promise(function(ok,no){var e=document.createElement('script');e.src='motor/humano.js';e.onload=ok;e.onerror=no;document.head.appendChild(e)}).then(function(){
-    M.usarHumano(BigornaHumano);if(S.kind==='spec'&&S.spec&&M.precisaHumano(S.spec))applySpec(S.spec,{fit:false,noHist:true});return true;
+  return humanoPronto=Promise.all(['humano','rosto'].map(function(n){return new Promise(function(ok,no){var e=document.createElement('script');e.src='motor/'+n+'.js';e.onload=ok;e.onerror=no;document.head.appendChild(e)})})).then(function(){
+    BigornaHumano.rosto=BigornaRosto;M.usarHumano(BigornaHumano);if(S.kind==='spec'&&S.spec&&M.precisaHumano(S.spec))applySpec(S.spec,{fit:false,noHist:true});return true;
   }).catch(function(){humanoPronto=null;log('Não consegui carregar o corpo humano. O modelo aparece sem ele; aplica de novo pra tentar outra vez.','bad');return false});
 }
 /* campos da raiz que valem pro modelo todo; o que faltar vem de "antes" */
