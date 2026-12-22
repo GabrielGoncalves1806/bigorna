@@ -1,0 +1,7 @@
+{"nome":"pano_vermelho",
+"orcamento_triangulos":60000,
+"sombra":0.7,
+"partes":[
+ {"nome":"bola","tipo":"esfera","tamanho":[0.3],"lados":32,"pos":[0,0.3,0],"material":"#8a8a8a"},
+ {"nome":"pano","tipo":"pano","sobre":"bola","material":{"cor":"#d9140b","rugosidade":0.3},"tamanho":[1.58,1.58],"rot":[0,30,0],"rigidez":0.02,"redondo":0.7,"atrito":1,"semente":5}
+]}
