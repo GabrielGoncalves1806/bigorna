@@ -248,7 +248,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
       <div class="puxa" id="puxaE" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Largura do painel da esquerda" title="Arraste pra mudar a largura. Dois cliques voltam ao padrão."></div>
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
-        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>cinta</option><option>varredura</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
+        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>humano</option><option>cinta</option><option>varredura</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
         <input class="field" id="tFind" type="search" placeholder="Buscar peça" aria-label="Buscar peça" autocomplete="off">
         <ul class="tlist" id="tlist"></ul>
         <div class="srow">
@@ -493,7 +493,7 @@ if(typeof Bigorna==='undefined'||typeof THREE==='undefined'||!THREE.OrbitControl
 /* motor: o mesmo que o servidor MCP usa */
 var M=Bigorna.criar(THREE,{log:function(m,c){log(m,c)}}),GU=BigornaGuia.criar(M),toGlb=M.toGlb;
 var FAZ=M.FAZ, MATDEF=M.MATDEF, MAXNOS=M.MAXNOS, MAXPROF=M.MAXPROF, PAL=M.PAL, PALNAMES=M.PALNAMES, addrOf=M.addrOf, applyPalette=M.applyPalette,
-  applyPatch=M.applyPatch, arr3=M.arr3, basisFor=M.basisFor, buildClips=M.buildClips, buildSpec=M.buildSpec, centrarExtrusoes=M.centrarExtrusoes, countTris=M.countTris, crc32=M.crc32, ensureNames=M.ensureNames,
+  applyPatch=M.applyPatch, arr3=M.arr3, basisFor=M.basisFor, buildClips=M.buildClips, buildSpec=function(s){pedeHumano(s);return M.buildSpec(s)}, centrarExtrusoes=M.centrarExtrusoes, countTris=M.countTris, crc32=M.crc32, ensureNames=M.ensureNames,
   extrudeGeo=M.extrudeGeo, f2=M.f2, findPart=M.findPart, fmtSpec=M.fmtSpec, hasLocked=M.hasLocked, isPatch=M.isPatch, lin=M.lin, nodeRef=M.nodeRef,
   nodesOn=M.nodesOn, num=M.num, parseHex=M.parseHex, pathKey=M.pathKey, pathLocked=M.pathLocked, pathOf=M.pathOf, rad=M.rad, registerSpecMaterials=M.registerSpecMaterials,
   slug=M.slug, toFbx=M.toFbx, trackAnim=M.trackAnim, RAIZ=M.RAIZ, acharAlvo=M.acharAlvo;
@@ -501,6 +501,14 @@ var FAZ=M.FAZ, MATDEF=M.MATDEF, MAXNOS=M.MAXNOS, MAXPROF=M.MAXPROF, PAL=M.PAL, P
 var solidosProntos=import('https://cdn.jsdelivr.net/npm/manifold-3d@4.0.0/manifold.js').then(function(m){return m.default()}).then(function(W){
   W.setup();M.usarSolidos(W);if(S.kind==='spec'&&S.spec&&M.precisaSolidos(S.spec))applySpec(S.spec,{fit:false,noHist:true});return true;
 }).catch(function(){if(S.spec&&M.precisaSolidos(S.spec))log('Não consegui carregar os cortes e uniões (sem internet?). O modelo aparece sem eles.','bad');return false});
+/* Corpo humano: arquivo de 1,4 MB, baixado só quando um modelo usa. Vem por <script> pra funcionar também abrindo a página do disco. */
+var humanoPronto=null;
+function pedeHumano(s){
+  if(humanoPronto||!M.precisaHumano(s))return humanoPronto;
+  return humanoPronto=new Promise(function(ok,no){var e=document.createElement('script');e.src='motor/humano.js';e.onload=ok;e.onerror=no;document.head.appendChild(e)}).then(function(){
+    M.usarHumano(BigornaHumano);if(S.kind==='spec'&&S.spec&&M.precisaHumano(S.spec))applySpec(S.spec,{fit:false,noHist:true});return true;
+  }).catch(function(){humanoPronto=null;log('Não consegui carregar o corpo humano. O modelo aparece sem ele; aplica de novo pra tentar outra vez.','bad');return false});
+}
 /* campos da raiz que valem pro modelo todo; o que faltar vem de "antes" */
 function raizDe(d,antes){var r={};RAIZ.forEach(function(k){var v=d[k]!=null?d[k]:antes&&antes[k];if(v!=null)r[k]=v});return r}
 var KIT=GU.KIT, RULES=GU.RULES, PATCH=GU.PATCH, palText=GU.palText, guideText=GU.guideText;
@@ -1215,6 +1223,7 @@ async function folderSync(){
   var pra=0,de=0;
   for(var key of [DKEY,IKEY]){
     var d=await listDir(key),aqui=readList(key),ids={},mudou=false,novos=[];if(!aqui)continue;
+    var hu=d.l.map(function(x){return key===DKEY?x.spec:{partes:[x.peca]}}).filter(M.precisaHumano)[0];if(hu)await pedeHumano(hu);/* senão a miniatura sai sem o corpo */
     d.l.forEach(function(x){ids[x.id]=x});
     for(var i=0;i<aqui.length;i++){
       var a=aqui[i],f=ids[a.id];
@@ -1830,6 +1839,7 @@ $('nAdd').addEventListener('click',function(){var t=$('nType').value;
   if(t==='decalque')return addNode({nome:'decalque_'+(++NC),tipo:'decalque',tamanho:[.12,0],paleta:{a:'#e8701e',b:'#1c1d21'},pixels:['..aaaa..','.aaaaaa.','aabaabaa','aaaaaaaa','abaaaaba','aabbbbaa','.aaaaaa.','..aaaa..'],pos:[0,.12,0]});
   if(t==='varredura')return addNode({nome:'varredura_'+(++NC),tipo:'varredura',perfil:[[-.04,0],[0,.04],[.04,0],[0,-.03]],pontos:[[0,.05,0],[0,.22,.06],[0,.32,.2]],escala_perfil:[1,.15],pos:[0,0,0],material:$('dMat').value||'osso'});
   if(t==='cinta')return addNode({nome:'cinta_'+(++NC),tipo:'cinta',tamanho:[.03,.004],pontos:[[-.15,.02,0],[-.08,.12,0],[.08,.12,0],[.15,.02,0]],virada:[0,0,1],pos:[0,0,0],material:$('dMat').value||'tecido'});
+  if(t==='humano')return addNode({nome:'humano_'+(++NC),tipo:'humano',altura:1.7,pose:{base:'parado'},pos:[0,0,0],material:{cor:'#d6946f',rugosidade:.6}});
   if(t==='massa')return addNode({nome:'massa_'+(++NC),tipo:'massa',fusao:.06,bolas:[[0,0,0,.12],[.13,.05,0,.08]],tubos:[[[0,0,0,.07],[0,-.2,.02,.045]]],pos:[0,.25,0],material:$('dMat').value||'grafite'});
   addNode({nome:t+'_'+(++NC),tipo:t,tamanho:sz.slice(),pos:[0,t==='folhas'?0:(t==='esfera'||t==='toro'?sz[0]:sz[1]/2),0],material:$('dMat').value||'grafite'})});
 $('nGrp').addEventListener('click',function(){addNode({nome:'grupo_'+(++NC),tipo:'grupo',pos:[0,0,0],partes:[]})});

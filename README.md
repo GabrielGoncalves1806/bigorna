@@ -181,3 +181,5 @@ O `npm test` completo usa Chrome, Blender e Godot instalados, porque confere cad
 ## Licença
 
 Veja [LICENSE](LICENSE).
+
+O corpo da peça `humano` (`public/motor/humano.js`) vem do [MakeHuman](https://github.com/makehumancommunity/makehuman): malha, formas, ossos e pesos, todos em CC0. O programa do MakeHuman é AGPL e nada dele está aqui. Pra refazer o arquivo: `node scripts/humano.mjs <makehuman>/makehuman/data`.

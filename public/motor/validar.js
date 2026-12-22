@@ -15,7 +15,9 @@ function criar(THREE,M){
   function resumo(spec,root){
     var b=new THREE.Box3().setFromObject(root),s=b.isEmpty()?new THREE.Vector3():b.getSize(new THREE.Vector3()),folhas=0,malhas=0;
     (function w(l){(l||[]).forEach(function(p){if(p&&p.tipo==='grupo')w(p.partes);else if(p)folhas++})})(spec.partes);root.traverse(function(o){if(o.isMesh)malhas++});
-    return {nome:spec.nome||'modelo',pecas:folhas,malhas:malhas,triangulos:M.countTris(root),dimensoes_m:{largura:+s.x.toFixed(3),altura:+s.y.toFixed(3),profundidade:+s.z.toFixed(3)},animacoes:Object.keys(spec.animacoes||{})};
+    /* onde ficam as partes do corpo, nas coordenadas de quem é irmão dele: é por aqui que se encaixa roupa, cabelo e o que ele segura */
+    var HU=[];root.traverse(function(o){var q=o.userData.pontos;if(!q||o.userData.rep)return;o.updateMatrix();var r={peca:M.addrOf(spec,M.nodeRef(spec,o.userData.pkey.split('.').map(Number)).n)};Object.keys(q).forEach(function(k){r[k]=Array.isArray(q[k])?new THREE.Vector3(q[k][0],q[k][1],q[k][2]).applyMatrix4(o.matrix).toArray().map(function(v){return +v.toFixed(3)}):q[k]});HU.push(r)});
+    var R={nome:spec.nome||'modelo',pecas:folhas,malhas:malhas,triangulos:M.countTris(root),dimensoes_m:{largura:+s.x.toFixed(3),altura:+s.y.toFixed(3),profundidade:+s.z.toFixed(3)},animacoes:Object.keys(spec.animacoes||{})};if(HU.length)R.humanos=HU;return R;
   }
   /* avisos = o que o motor reclamou ao montar; erro = algo que some ou sai trocado; aviso = pode ser de propósito */
   function validar(spec,root,avisos){

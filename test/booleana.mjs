@@ -14,7 +14,9 @@ const cx = (t, o) => ({ nome: 'c', tipo: 'caixa', tamanho: t, chanfro: 0, ...o }
 
 console.log('kit inteiro vira sólido');
 { const P = { massa: { bolas: [[0, 0, 0, .2], [.2, .1, 0, .1]] }, curva: { pontos: [[0, 0, 0], [0, .3, .1], [.2, .5, 0]] }, cinta: { pontos: [[0, 0, 0], [0, .3, .1], [.2, .5, 0]] }, tronco: { pontos: [[0, 0, 0], [0, .6, .1]], ramos: { n: 3 } }, contorno: { contorno: [[0, 0], [.2, 0], [.1, .2]] }, rachada: { contorno: [[-.2, -.2], [.2, -.2], [.2, .2], [-.2, .2]], espessura: .05 }, lamina: { contorno: [[-.1, -.2], [.1, -.2], [0, .2]] }, aneis: { aneis: [{ y: 0, raio: .2 }, { y: .3, raio: 0 }] }, malha: { pontos: [[0, 0, 0], [.2, 0, 0], [0, 0, .2], [0, .2, 0]] }, varredura: { perfil: [[-.05, 0], [0, .05], [.05, 0]], pontos: [[0, 0, 0], [0, .3, .1]] }, afunilada: { topo: [.1, .1] }, extrusao: { plano: {}, forma: { tipo: 'circulo', r: .1 }, altura: .2 }, moldura: { parede: .03 } };
-  const ruins = Motor.criar(T).TIPOS.filter(t => t !== 'grupo' && t !== 'decalque').filter(tipo => monta({ partes: [{ nome: 'x', tipo, ...P[tipo], intersectar: cx([9, 9, 9]) }] }).w.length); is(!ruins.length, 'todos os tipos com volume entram no corte', ruins) }
+  const ruins = Motor.criar(T).TIPOS.filter(t => !['grupo', 'decalque', 'humano'].includes(t)).filter(tipo => monta({ partes: [{ nome: 'x', tipo, ...P[tipo], intersectar: cx([9, 9, 9]) }] }).w.length); is(!ruins.length, 'todos os tipos com volume entram no corte', ruins);
+  /* corpo com olho e roupa de baixo não é um sólido só: avisa e continua inteiro */
+  const h = monta({ partes: [{ nome: 'x', tipo: 'humano', altura: 1.7, cortar: cx([.3, .3, 1]) }] }, { manifold: W, humano: req('../public/motor/humano.js') }); is(h.w.some(a => /não é um volume fechado/.test(a)) && h.M.countTris(h.root) > 30000, 'humano não se corta: avisa e fica inteiro', h.w) }
 
 console.log('cortar');
 { const m = monta({ partes: [cx([1, 1, 1], { material: 'osso', cortar: [{ ...cx([.4, 2, .4]), material: 'laranja' }] })] }), r = mede(m);

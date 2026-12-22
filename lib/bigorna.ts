@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import * as TRES from 'three';
 import Manifold from 'manifold-3d';
 import Motor from '../public/motor/bigorna.js';
+import Humano from '../public/motor/humano.js';
 import Guia from '../public/motor/guia.js';
 import Validar from '../public/motor/validar.js';
 import Vistas from '../public/motor/vistas.js';
@@ -39,7 +40,7 @@ export function lerSpec(v: unknown): Spec {
 
 /** Motor novo a cada pedido: os materiais de uma spec não podem vazar pra outra. */
 export function motor() {
-  return Motor.criar(THREE, { manifold: solidos });
+  return Motor.criar(THREE, { manifold: solidos, humano: Humano });
 }
 
 /** Fotos já decodificadas de cada spec, deixadas por baixarImagens pra montar usar. */
@@ -194,7 +195,7 @@ export function recursos(spec: Spec): string[] {
     for (const p of [l ?? []].flat()) {
       if (!p || typeof p !== 'object') continue;
       for (const k of OPERADORES) if (p[k]) r.add(k);
-      if (['varredura', 'massa', 'decalque', 'rachada', 'aneis', 'lamina'].includes(p.tipo)) r.add(p.tipo);
+      if (['varredura', 'massa', 'humano', 'decalque', 'rachada', 'aneis', 'lamina'].includes(p.tipo)) r.add(p.tipo);
       for (const k of ['partes', 'cortar', 'intersectar']) anda(p[k]);
     }
   };
