@@ -125,7 +125,30 @@ console.log('pelo');
   const e = veste({ sentido: [1, 0, 0] }, { pos: [1, 0, 0], espelhar: 'x' }), dx = e.mechas.map(q => { const p = q.geometry.attributes.position, u = q.geometry.attributes.uv; let s = 0; for (let i = 0; i < p.count; i++) s += p.getX(i) * (u.getY(i) > .9 ? 1 : u.getY(i) === 0 ? -1 : 0); return s }); is(e.mechas.length === 2 && dx[0] > 0 && dx[1] < 0, 'a cópia espelhada penteia pro lado certo', dx);
   is(veste({ comprimento: .004 }).m.w.some(w => /mechas, pus/.test(w)), 'pelo demais para no teto e avisa');
   const glb = a.m.M.toGlb(a.m.root, []), j = JSON.parse(new TextDecoder().decode(glb.slice(20, 20 + new DataView(glb.buffer).getUint32(12, true)))); is(j.materials.some(m => m.alphaMode === 'MASK' && m.doubleSided) && j.nodes.some(n => /_pelo$/.test(n.name)), 'GLB leva as mechas com recorte');
-  is(!new TextDecoder('latin1').decode(a.m.M.fbxBytes([a.m.root])).includes('b_pelo'), 'FBX vai sem elas');
+  const fbx = new TextDecoder('latin1').decode(a.m.M.toFbx(a.m.root)); is(/b\x00\x01Model/.test(fbx) && !fbx.includes('b_pelo'), 'FBX leva a peça e vai sem elas');
+}
+console.log('tufos');
+{
+  const veste = (tufos, o = {}) => { const m = monta({ partes: [{ nome: 'b', tipo: 'massa', material: { cor: '#8d6242' }, bolas: [[0, 0, 0, .2]], tufos, ...o }] }), l = malhas(m); return { m, l: l.filter(q => q.userData.tufos) } }, V = T.Vector3;
+  /* cada mecha: raiz, anéis em volta do eixo e ponta; "v" pontos por mecha */
+  const mechas = q => { const { n, v, lados } = q.userData.tufos, p = q.geometry.attributes.position, em = i => new V().fromBufferAttribute(p, i); return Array.from({ length: n }, (_, k) => { const a = k * v, aneis = []; for (let i = a + 1; i < a + v - 1; i += lados + 1) aneis.push(Array.from({ length: lados }, (_, j) => em(i + j))); return { raiz: em(a), ponta: em(a + v - 1), aneis } }) };
+  const t0 = performance.now(), a = veste({ de: [0, 0, .2], comprimento: [.03, .07], evitar: [[0, .2, 0, .06]] }), ms = performance.now() - t0, q = a.l[0], L = q ? mechas(q) : [];
+  is(a.l.length === 1 && L.length > 80 && ms < 4000 && !a.m.w.some(w => !/^Subi/.test(w)), 'uma malha só, com as mechas todas, e monta rápido', [a.l.length, L.length, Math.round(ms), a.m.w]);
+  const eixo = r => r.reduce((s, v) => s.add(v), new V()).divideScalar(r.length), meio = L.map(f => { const r = f.aneis[2], c = eixo(r), n = c.clone().normalize(), d = f.ponta.clone().sub(f.raiz), u = d.addScaledVector(n, -d.dot(n)).normalize().cross(n), vao = e => Math.max(...r.map(v => v.clone().sub(c).dot(e))) - Math.min(...r.map(v => v.clone().sub(c).dot(e))); return { alto: vao(n), largo: vao(u) } });
+  is(L.length && meio.every(f => f.alto > f.largo * .5), 'mecha é gorda: a grossura passa de metade da largura (folha não serve)', meio.slice(0, 3));
+  is(L.length && L.every(f => f.raiz.length() < .2 && f.ponta.length() > .2) && L.every(f => Math.max(...f.aneis.at(-1).map(v => v.distanceTo(eixo(f.aneis.at(-1))))) < .62 * Math.max(...f.aneis[2].map(v => v.distanceTo(eixo(f.aneis[2]))))), 'raiz enterrada, ponta pra fora e afinando');
+  const z = L.filter(f => Math.abs(f.raiz.z) < .12); is(z.length && z.filter(f => f.ponta.z < f.raiz.z).length > z.length * .97, 'corre pra longe do "de"');
+  const comp = l => l.reduce((s, f) => s + f.raiz.distanceTo(f.ponta), 0) / l.length; is(comp(L.filter(f => f.raiz.z < -.1)) > 1.5 * comp(L.filter(f => f.raiz.z > .11)), 'curta perto, comprida longe');
+  is(L.length && !L.some(f => f.aneis[1].some(v => v.distanceTo(new V(0, .2, 0)) < .04)), '"evitar" deixa sem mecha');
+  /* cobre: todo ponto da pele, longe do "evitar", tem uma mecha perto */
+  const P = Array.from({ length: 400 }, (_, i) => { const y = 1 - 2 * (i + .5) / 400, r = Math.sqrt(1 - y * y), g = i * 2.39996; return new V(Math.cos(g) * r, y, Math.sin(g) * r).multiplyScalar(.2) }).filter(p => p.distanceTo(new V(0, .2, 0)) > .1 && p.z < .15), nua = P.filter(p => !L.some(f => f.aneis.some(r => eixo(r).distanceTo(p) < .02))); is(L.length && nua.length < P.length * .04, 'sem buraco na pelagem', nua.length + '/' + P.length);
+  const pra = q => { const p = q.geometry.attributes.position, m = q.geometry.attributes.normal, I = q.geometry.index.array; let ok = 0; for (let i = 0; i < I.length; i += 3) { const v = [0, 1, 2].map(k => new V().fromBufferAttribute(p, I[i + k])), n = [0, 1, 2].reduce((s, k) => s.add(new V().fromBufferAttribute(m, I[i + k])), new V()); if (v[1].sub(v[0]).cross(v[2].sub(v[0])).dot(n) > 0) ok++ } return ok / (I.length / 3) }, esp = veste({ sentido: [1, 0, 0] }, { pos: [1, 0, 0], espelhar: 'x' }).l;
+  is(q && pra(q) > .99 && esp.length === 2 && esp.every(e => pra(e) > .99) && esp.map(e => mechas(e).reduce((s, f) => s + f.ponta.x - f.raiz.x, 0)).map(Math.sign).join() === '1,-1', 'frente pra fora, e a cópia espelhada penteia pro lado certo');
+  const c = veste({ caminho: [[.3, 0, .3], [.3, 0, -.3]], comprimento: .05 }).l[0], r = c && mechas(c); is(r && r.filter(f => f.ponta.z < f.raiz.z).length > r.length * .85, '"caminho": segue a linha, como num rabo');
+  is(veste({ comprimento: .006 }).m.w.some(w => /tufos pediam/.test(w)), 'tufo demais para no teto e avisa');
+  const pint = veste({ comprimento: .05 }, { pintura: [{ pos: [.2, 0, 0], raio: .15, cor: '#20c0ff', borda: .4 }] }).l[0], cor = (q, p) => { const g = q.geometry, k = mechas(q).map((f, i) => [f.aneis[2][0].distanceTo(p), i]).sort((a, b) => a[0] - b[0])[0][1], i = (k + 1) * q.userData.tufos.v - 1, K = g.attributes.color, m = q.material.color; return [m.r * K.getX(i), m.g * K.getY(i), m.b * K.getZ(i)] }; is(pint && cor(pint, new V(.2, 0, 0))[2] > cor(pint, new V(.2, 0, 0))[0] * 3 && cor(pint, new V(-.2, 0, 0))[0] > cor(pint, new V(-.2, 0, 0))[2], 'nasce na cor da pintura');
+  const fogo = veste({ riscos: 0 }, { material: { cor: '#ffee55', emissivo: '#ffdd22', intensidade_emissiva: 1.5 } }).l[0]; is(fogo && fogo.material.emissive.g > .3 && !fogo.material.map && q.material.map, 'material que acende continua aceso, e "riscos":0 tira a pincelada');
+  const glb = a.m.M.toGlb(a.m.root, []), j = JSON.parse(new TextDecoder().decode(glb.slice(20, 20 + new DataView(glb.buffer).getUint32(12, true)))); is(j.nodes.some(n => /b_tufos$/.test(n.name)) && new TextDecoder('latin1').decode(a.m.M.toFbx(a.m.root)).includes('b_tufos'), 'vai no GLB e no FBX: é forma de verdade');
 }
 console.log('pintura');
 {

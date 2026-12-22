@@ -195,7 +195,7 @@ export function guia(temas: string[] = []): string {
 }
 
 /** O que um exemplo ensina: operadores e texturas que ele usa, pra IA escolher qual abrir. */
-const OPERADORES = ['pelo', 'pintura', 'cortar', 'intersectar', 'unir', 'distribuir', 'deformar', 'voxelizar', 'subtrair', 'repetir', 'espelhar', 'facetado', 'variar_cor', 'manchas'];
+const OPERADORES = ['pelo', 'tufos', 'pintura', 'cortar', 'intersectar', 'unir', 'distribuir', 'deformar', 'voxelizar', 'subtrair', 'repetir', 'espelhar', 'facetado', 'variar_cor', 'manchas'];
 export function recursos(spec: Spec): string[] {
   const r = new Set<string>();
   const anda = (l: any) => {

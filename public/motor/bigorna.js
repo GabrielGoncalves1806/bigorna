@@ -1177,6 +1177,92 @@ function plantarPelo(root,warns){
     var r=new THREE.Mesh(x,MATS[id]);r.name=o.name+'_pelo';r.userData.mechas=true;o.add(r);
   });
 }
+/* ---------- tufos: pelo grosso esculpido (estatueta, juba, bicho de desenho). Cada mecha é um tubo gordo: raiz enterrada, barriga, ponta ---------- */
+var MAXTUFOS=1500;
+function lerTufos(p){
+  var d=p.tufos===true?{}:p.tufos;if(!d||typeof d!=='object')return null;
+  var par=function(v,pad){return [].concat(Array.isArray(v)?v.slice(0,2):[v,v]).map(function(x){return Math.max(.002,Math.min(1,num(x,pad)))})},c=par(d.comprimento,.05),pts=function(l,n){return (Array.isArray(l)?l:[]).filter(function(q){return Array.isArray(q)&&q.length>=n}).map(function(q){return q.map(Number)})},ev=pts(d.evitar,4),cam=pts(d.caminho,3),k='xyz'.indexOf(p.simetria===true?'x':p.simetria||'?');
+  if(k>=0)ev=ev.concat(ev.map(function(q){q=q.slice();q[k]*=-1;return q}));
+  return {c:c.length>1?c:[c[0],c[0]],l:d.largura!=null?par(d.largura,.02):null,de:Array.isArray(d.de)?arr3(d.de,0):null,sentido:Array.isArray(d.sentido)?arr3(d.sentido,0):[0,-1,-.15],caminho:cam.length>1?cam:null,dens:Math.max(.2,Math.min(3,num(d.densidade,1))),lev:clamp01(num(d.levantar,.4)),curva:clamp01(num(d.curva,.3)),riscos:clamp01(num(d.riscos,.7)),evitar:ev,semente:num(d.semente,5)};
+}
+/* Sentido na superfície. Com "caminho", é o do trecho mais perto da linha. */
+function rumoTufo(fl,p,n){
+  if(!fl.caminho)return fluxo(fl,p[0],p[1],p[2],n[0],n[1],n[2]);
+  var m=1e9,s=null;for(var i=1;i<fl.caminho.length;i++){var a=fl.caminho[i-1],b=fl.caminho[i],d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],l2=d[0]*d[0]+d[1]*d[1]+d[2]*d[2]||1e-9,t=clamp01(((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1]+(p[2]-a[2])*d[2])/l2),e=Math.hypot(a[0]+d[0]*t-p[0],a[1]+d[1]*t-p[1],a[2]+d[2]*t-p[2]);if(e<m){m=e;s=d}}
+  return fluxo({sentido:s},p[0],p[1],p[2],n[0],n[1],n[2]);
+}
+/* Ponto da malha mais perto de um lugar. Triângulos guardados em caixinhas, senão cada mecha varreria o corpo inteiro. */
+function pertoDaMalha(P,N,T,cel){
+  var H={},ch=function(a,b,c){return a+','+b+','+c},f=function(v){return Math.floor(v/cel)};
+  T.forEach(function(t,q){var lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];t.forEach(function(i){for(var j=0;j<3;j++){var v=P.array[i*3+j];lo[j]=Math.min(lo[j],v);hi[j]=Math.max(hi[j],v)}});for(var a=f(lo[0]);a<=f(hi[0]);a++)for(var b=f(lo[1]);b<=f(hi[1]);b++)for(var c=f(lo[2]);c<=f(hi[2]);c++){var k=ch(a,b,c);(H[k]=H[k]||[]).push(q)}});
+  var tri=new THREE.Triangle(),v=new THREE.Vector3(),o=new THREE.Vector3(),w=new THREE.Vector3();
+  return function(p){
+    var m=1e9,r=null,A=f(p[0]),B=f(p[1]),C=f(p[2]),R=1,visto={};v.set(p[0],p[1],p[2]);
+    for(;R<4&&!r;R++)for(var a=-R;a<=R;a++)for(var b=-R;b<=R;b++)for(var c=-R;c<=R;c++)(H[ch(A+a,B+b,C+c)]||[]).forEach(function(q){
+      if(visto[q])return;visto[q]=1;var t=T[q];tri.a.fromBufferAttribute(P,t[0]);tri.b.fromBufferAttribute(P,t[1]);tri.c.fromBufferAttribute(P,t[2]);tri.closestPointToPoint(v,o);var d=o.distanceToSquared(v);if(d<m){m=d;tri.getBarycoord(o,w);r={t:t,p:o.toArray(),b:[w.x,w.y,w.z]}}});
+    if(!r)return null;r.d=Math.sqrt(m);r.n=mistura(N,r.t,r.b);return r;
+  };
+}
+function mistura(at,t,b){var s=at.itemSize,r=[0,1,2].map(function(j){return at.array[t[0]*s+j]*b[0]+at.array[t[1]*s+j]*b[1]+at.array[t[2]*s+j]*b[2]}),l=at.normalized?255:Math.hypot(r[0],r[1],r[2])||1;return r.map(function(v){return v/l})}
+/* perfil da mecha: onde fica cada anel (0 = raiz, 1 = ponta), a largura, quanto afunda e quanto sobe, e o tom (o vão entre as mechas é escuro) */
+/* nasce larga e funda e sai aos poucos, como presa: raiz estreita à vista vira pétala */
+var TUFO=[[-.14,.86,-2,0,.46],[.05,1,-1.2,0,.58],[.27,1,-.5,.1,.82],[.54,.84,-.08,.4,.96],[.8,.52,0,.74,1]],TUFO_LADOS=8;
+function plantarTufos(root,warns){
+  var L=[];root.traverse(function(o){if(o.isMesh&&o.userData.tufosDe)L.push(o)});
+  L.forEach(function(o){
+    var fl=o.userData.tufosDe,g=o.geometry,P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,ix=g.index,n=ix?ix.count:P.count,R=rng(fl.semente),i,j,k,far=1e-6;
+    /* a cópia espelhada já vem com a malha virada: o campo vira junto */
+    (o.userData.esp||'').split('').forEach(function(e){var q='xyz'.indexOf(e),v=function(a){a=a.slice();a[q]*=-1;return a};fl=Object.assign({},fl,{sentido:v(fl.sentido),de:fl.de&&v(fl.de),evitar:fl.evitar.map(v),caminho:fl.caminho&&fl.caminho.map(v)})});
+    var de=fl.de;if(de)for(i=0;i<P.count;i++)far=Math.max(far,Math.hypot(P.getX(i)-de[0],P.getY(i)-de[1],P.getZ(i)-de[2]));
+    var T=[],soma=0,aresta=0,quer=0,a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),
+      longe=function(p){if(!de)return 1;var t=clamp01(Math.hypot(p[0]-de[0],p[1]-de[1],p[2]-de[2])/far);return t*t*(3-2*t)},
+      med=function(p){var t=longe(p),co=fl.c[0]+(fl.c[1]-fl.c[0])*t;return [co,fl.l?fl.l[0]+(fl.l[1]-fl.l[0])*t:co*.44]},ESP=.31/Math.sqrt(fl.dens),LADO=.64/Math.sqrt(fl.dens);
+    for(i=0;i<n;i+=3){
+      var d=[0,1,2].map(function(q){return ix?ix.getX(i+q):i+q});a.fromBufferAttribute(P,d[0]);b.fromBufferAttribute(P,d[1]);c.fromBufferAttribute(P,d[2]);
+      var ar=b.clone().sub(a).cross(c.clone().sub(a)).length()/2;if(!(ar>1e-12))continue;
+      var m=med([(a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3]);aresta=Math.max(aresta,a.distanceTo(b));soma+=ar;quer+=ar/(m[0]*ESP*m[1]*LADO)*.68;/* sorteado sem encostar, só cabe isso */T.push(d);d.s=soma;
+    }
+    if(!T.length)return;
+    var f=Math.max(1,Math.sqrt(quer/MAXTUFOS));if(f>1.15)warns.push('"'+o.name+'": os tufos pediam '+Math.round(quer)+' mechas, pus '+MAXTUFOS+' maiores. Aumente o "comprimento" ou divida a peça.');
+    var cel=Math.max(fl.c[0],fl.c[1])*f*Math.max(ESP,.3),perto=pertoDaMalha(P,N,T,Math.max(cel*.7,Math.min(aresta,cel*2),1e-3)),G={},F=[],vezes=Math.min(60000,Math.ceil(quer/f/f*30)+400);
+    /* sorteia lugares e fica com os que não caem em cima de outra mecha: mais juntas de lado, mais soltas no comprimento */
+    for(k=0;k<vezes&&F.length<MAXTUFOS;k++){
+      var alvo=R()*soma,lo=0,hi=T.length-1;while(lo<hi){var md=lo+hi>>1;if(T[md].s<alvo)lo=md+1;else hi=md}
+      var t=T[lo],s=Math.sqrt(R()),w=R(),B=[1-s,s*(1-w),s*w],p=[0,1,2].map(function(q){return P.array[t[0]*3+q]*B[0]+P.array[t[1]*3+q]*B[1]+P.array[t[2]*3+q]*B[2]});
+      if(fl.evitar.some(function(e){return Math.hypot(p[0]-e[0],p[1]-e[1],p[2]-e[2])<e[3]}))continue;
+      var nn=mistura(N,t,B),u=rumoTufo(fl,p,nn),q0=med(p),co=q0[0]*f,la=q0[1]*f,lat=[u[1]*nn[2]-u[2]*nn[1],u[2]*nn[0]-u[0]*nn[2],u[0]*nn[1]-u[1]*nn[0]],C=p.map(function(v){return Math.floor(v/cel)}),bate=false;
+      for(i=-1;i<2&&!bate;i++)for(j=-1;j<2&&!bate;j++)for(var z=-1;z<2&&!bate;z++)bate=(G[(C[0]+i)+','+(C[1]+j)+','+(C[2]+z)]||[]).some(function(h){
+        var x=h.p[0]-p[0],y=h.p[1]-p[1],e=h.p[2]-p[2],A=(x*u[0]+y*u[1]+e*u[2])/(co*ESP),D=(x*lat[0]+y*lat[1]+e*lat[2])/(la*LADO);return A*A+D*D<1&&h.n[0]*nn[0]+h.n[1]*nn[1]+h.n[2]*nn[2]>0});
+      if(bate)continue;var ke=C.join(),h={p:p,n:nn,u:u,lat:lat,co:co*(.86+.28*R()),la:la*(.9+.2*R()),t:t,B:B};(G[ke]=G[ke]||[]).push(h);F.push(h);
+    }
+    var S=TUFO_LADOS,nv=TUFO.length*(S+1)+2,V=new Float32Array(F.length*nv*3),U=new Float32Array(F.length*nv*2),Q=new Uint8Array(F.length*nv*4),I=[],o0=0;
+    F.forEach(function(h){
+      var L=h.co,w=h.la/2,al=h.la*.37,cv=(R()-.5)*fl.curva*1.3,sobe=fl.lev*L*.5,br=.86+.14*R(),so=K?mistura(K,h.t,h.B):[1,1,1],esc=Math.max(.02,L*2.6),u0=R(),v0=R();
+      /* três apoios na pele e uma parábola por eles: colar anel por anel na superfície facetada faz a mecha tremer */
+      var ap=function(x){var q=h.p.map(function(v,j){return v+h.u[j]*L*x}),z=perto(q);return !z||z.d>L*.6?{p:q,n:h.n}:{p:q.map(function(v,j){return z.p[j]+(v-z.p[j])*.25}),n:z.n}},p1=ap(.5),p2=ap(1),
+        eixo=function(x){var A=(2*x-1)*(x-1),B=4*x*(1-x),C=x*(2*x-1);return new THREE.Vector3().fromArray([0,1,2].map(function(j){return h.p[j]*A+p1.p[j]*B+p2.p[j]*C+h.lat[j]*cv*L*x*Math.abs(x)}))},
+        pele=function(x){x=clamp01(x);return new THREE.Vector3().fromArray([0,1,2].map(function(j){return h.n[j]*(1-x)+p2.n[j]*x})).normalize()};
+      var poe=function(i,v,tom,uu,vv){V[i*3]=v.x;V[i*3+1]=v.y;V[i*3+2]=v.z;U[i*2]=uu;U[i*2+1]=vv;for(var j=0;j<3;j++)Q[i*4+j]=Math.round(255*clamp01(so[j]*tom*br));Q[i*4+3]=255};
+      poe(o0,eixo(-.2).addScaledVector(pele(0),-al*2.2),.4,u0,v0);
+      TUFO.forEach(function(r,a){
+        var x=r[0],nn=pele(x),ta=eixo(x+.03).sub(eixo(x-.03)).addScaledVector(nn,sobe*.06*(x>0?1:0)).normalize(),la=ta.clone().cross(nn).normalize(),up=la.clone().cross(ta),ce=eixo(x).addScaledVector(nn,r[2]*al+r[3]*sobe);
+        for(var j=0;j<=S;j++){var an=(j/S-.25)*Math.PI*2,cs=Math.cos(an),sn=Math.sin(an);poe(o0+1+a*(S+1)+j,ce.clone().addScaledVector(la,cs*w*r[1]).addScaledVector(up,sn*al*r[1]),r[4]*(sn<-.3?.6:sn<.2?.86:1),u0+j/S*Math.PI*(w+al)/esc,v0+L*x/esc)}
+      });
+      poe(o0+nv-1,eixo(1.02).addScaledVector(pele(1),sobe),1,u0+.5*Math.PI*(w+al)/esc,v0+L/esc);
+      for(var j=0;j<S;j++){I.push(o0,o0+1+j,o0+2+j);for(var a=0;a<TUFO.length-1;a++){var q=o0+1+a*(S+1)+j;I.push(q,q+S+1,q+1,q+1,q+S+1,q+S+2)}var e=o0+1+(TUFO.length-1)*(S+1)+j;I.push(e,o0+nv-1,e+1)}
+      o0+=nv;
+    });
+    if(!I.length)return;
+    var x=new THREE.BufferGeometry();x.setAttribute('position',new THREE.BufferAttribute(V,3));x.setAttribute('uv',new THREE.BufferAttribute(U,2));x.setAttribute('color',new THREE.BufferAttribute(Q,4,true));x.setIndex(I);x.computeVertexNormals();
+    var NN=x.attributes.normal;for(i=0;i<F.length;i++)for(j=0;j<TUFO.length;j++){var ia=i*nv+1+j*(S+1),ib=ia+S,sx=NN.getX(ia)+NN.getX(ib),sy=NN.getY(ia)+NN.getY(ib),sz=NN.getZ(ia)+NN.getZ(ib),sl=Math.hypot(sx,sy,sz)||1;NN.setXYZ(ia,sx/sl,sy/sl,sz/sl);NN.setXYZ(ib,sx/sl,sy/sl,sz/sl)}/* a emenda do tubo some */
+    var nome=o.material.name,pt=o.userData.pintura,id=nome+'~tufos'+Math.round(fl.riscos*20)+(pt?o.material.uuid:'');
+    if(!MATS[id]){
+      var bs=pt?o.material:getMat(nome),mt=MATS[id]=bs.clone();mt.name=nome+'_tufos';mt.vertexColors=true;mt.map=mt.normalMap=mt.roughnessMap=mt.metalnessMap=null;if((MATDEF[nome]||{}).r!=null)mt.roughness=MATDEF[nome].r;
+      if(fl.riscos>0){var tx=textureTex({tipo:'pelo',img:false,forca:fl.riscos,giro:false,semente:91,relevo:.45},0,0,mt.roughness,mt.color,mt.metalness);mt.map=tx.cor;if(tx.relevo)mt.normalMap=tx.relevo}
+    }
+    var r=new THREE.Mesh(x,MATS[id]);r.name=o.name+'_tufos';r.userData.tufos={n:F.length,v:nv,lados:S};o.add(r);
+  });
+}
 /* ---------- pintura: manchas de cor macias na própria peça, gravadas nos vértices ---------- */
 /* A cor de vértice só escurece: o material fica com o maior valor de cada canal, e cada ponto desce até a cor dele. Roda depois da sombra e multiplica a dela. */
 function lerPintura(p,warns){
@@ -2064,6 +2150,7 @@ function buildList(list,parent,ctx,top,base){
         var pin=!grupo&&p.pintura&&!SEMFACE_COR[t]?lerPintura(p,i?[]:ctx.warns):null;if(o.userData.cora)pin=o.userData.cora.concat(pin||[]);if(pin)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&(t!=='humano'||m.name==='corpo'||m.name==='rosto'))m.userData.pintura=pin});
         if(t==='humano')o.traverse(function(m){var d=m.isMesh&&m.name!=='corpo'&&MATDEF[m.material.name];if(d&&d.tx&&!m.material.map){encaixar(m,d.tx.escala,sem,'plano',false);textureMesh(m,d.tx,0,0,sem,'plano')}});
         if(pel)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)m.userData.pelo=pel});
+        var tuf=!grupo&&p.tufos&&!SEMFACE_COR[t]&&!p.voxelizar?lerTufos(p):null;if(tuf)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)m.userData.tufosDe=tuf});
         if(o.userData.aberta&&!i)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': a malha tem buraco, confere se alguma face ficou faltando.');
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
         o.name=slug(p.nome||(t+'_'+(idx+1)))+(rep>1?'_'+(i+1):'');
@@ -2188,7 +2275,7 @@ function buildSpec(spec){
   var b=new THREE.Box3().setFromObject(root);
   if(!b.isEmpty()&&Math.abs(b.min.y)>.002){root.position.y=-b.min.y;ctx.warns.push('Subi o modelo '+f2(-b.min.y)+' m pra apoiar no chão (y=0).')}
   var so=spec.sombra==null||spec.sombra===true?.8:num(spec.sombra,0);if(so>0)root.userData.trisSombra=sombrear(root,so);
-  pintar(root);plantarPelo(root,ctx.warns);
+  pintar(root);plantarPelo(root,ctx.warns);plantarTufos(root,ctx.warns);
   root.userData.built=true;
   return {root:root,warns:ctx.warns};
 }

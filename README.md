@@ -123,6 +123,8 @@ Forma livre, quando as peças prontas não bastam:
 - **`malha`:** ponto a ponto. Só com `pontos`, vira uma casca convexa (pedra, gema); com `faces`, qualquer forma.
 - **`lamina`:** silhueta que afina da `espessura_base` até a `espessura_fio`. `"corte":"x"` afia um lado (machado, faca); sem `corte`, o contorno todo (espada).
 
+Pelo, na peça: **`"pelo"`** planta fio fino e realista; **`"tufos"`** planta mecha gorda esculpida, de estatueta ou desenho. Os dois seguem um sentido, nascem na cor da `pintura` e animam junto com a peça.
+
 Low poly, na peça, no grupo ou na raiz da spec: **`"facetado": true`** deixa cada triângulo chapado, e **`"variar_cor": true`** dá um tom diferente pra cada face (no GLB; o FBX não leva).
 
 Material realista, com textura escaneada (cor, relevo e aspereza). Vale o que está em [`public/texturas/`](public/texturas) ou um link de JPG ou PNG:
