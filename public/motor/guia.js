@@ -1,86 +1,57 @@
-/* O que a IA precisa saber pra escrever uma spec: peças (KIT), regras (RULES) e formato da correção (PATCH). Cada linha custa tokens: seja curto. */
-(function(raiz,f){if(typeof module==='object'&&module.exports)module.exports=f();else raiz.BigornaGuia=f()})(typeof self!=='undefined'?self:this,function(){
+/* Monta o que a IA precisa saber pra escrever uma spec. O texto mora em guia/*.md (npm run guia passa pra temas.js); aqui fica só a montagem. */
+(function(raiz,f){if(typeof module==='object'&&module.exports)module.exports=f(require('./temas.js'));else raiz.BigornaGuia=f(raiz.BigornaTemas)})(typeof self!=='undefined'?self:this,function(D){
 'use strict';
+var BASE=D.base,TODOS=D.temas;
+var TEMAS=TODOS.map(function(t){return {id:t.id,nome:t.nome,para:t.para,receita:!!t.receita,pecas:nomesDe(t)}});
+function nomesDe(t){return t.pecas.concat(t.operadores).map(function(p){return p.nome}).concat(t.usa)}
+/* Nada, lista vazia ou "tudo" = todos. A ordem é sempre a dos arquivos, não a do clique. */
+function escolhe(temas){
+  var l=[].concat(temas||[]);
+  l.forEach(function(id){if(id!=='tudo'&&!TODOS.some(function(t){return t.id===id}))throw new Error('Não existe o tema "'+id+'". Tem: '+TODOS.map(function(t){return t.id}).join(', ')+' e tudo.')});
+  return !l.length||l.indexOf('tudo')>=0?TODOS:TODOS.filter(function(t){return l.indexOf(t.id)>=0});
+}
+function linhas(l){return l.filter(Boolean).join('\n')+'\n'}
 function criar(M){
 var PAL=M.PAL;
-var KIT='KIT (único vocabulário permitido; cada parte é um objeto; os números entre [ ] são o campo "tamanho"; "pontos" são locais à peça):\n'
-+'- tipo "caixa": [largura_x, altura_y, profundidade_z]; "chanfro" = quina em m (padrão 0.008); "borda":"chanfro" (padrão, reta, barata) ou "redonda" (uns 240 triângulos: só em peça grande)\n'
-+'- "cilindro": [raio, altura], eixo no Y local (deite com "rot"); "lados" 8 a 24\n'
-+'- "cone": [raio_base, altura]\n'
-+'- "esfera": [raio]\n'
-+'- "toro": [raio_maior, espessura]\n'
-+'- "folhagem": [raio, altura, profundidade] copa cônica irregular de poucos polígonos, com borda ondulada: sobreponha camadas em alturas diferentes.\n'
-+'- "organico": [raio_x, raio_y, raio_z] volume liso arredondado, ~500 triângulos, levemente irregular (arbusto, copa, barriga); "lados" ajusta a resolução.\n'
-+'- "humano": corpo anatômico pronto (mão, pé e rosto inclusive). Pé em y=0, olha pra +Z; "_e" = esquerda DELE (+X), "_d" = direita. "altura" m, "idade" 10-80, "sexo":"masculino"|"feminino", "etnia":"branca"|"negra"|"asiatica", "musculo" e "peso" 0-1 (0.5), "cabeca" = tamanho dela (1; anime 1.15), "olhos" e "sobrancelha" = cor, "material" = pele. "rosto":"anime" troca pelo rosto de anime, com "expressao":"bravo" ou {"bravo":0.5,...} ('+Object.keys(M.EXPR).join(', ')+'); "sem" deixa só o pescoço. No anime, o resumo traz "encaixe_cabeca" (pos, rot, escala): use num grupo pro cabelo; dentro dele o queixo é a origem, o topo fica em y 0.246, os lados em x ±0.09 e a frente é +Z. "formas":{"nariz_largura":-0.5,...} de -1 a 1: '+M.HUM_FORMAS.join(', ')+'. "pose":"parado"|"a"|"t"|"andando"|"sentado"|"guarda", ou {"base":"parado","mao_e":[x,y,z],"pe_d":[x,y,z],"cotovelo_e" e "joelho_d":[x,y,z] = pra que lado apontam,"tronco" e "cabeca":[inclina,gira,tomba] em graus,"quadril":[x,y,z] = desloca,"abertura":m entre os pés}. Mão: "dedos_e":"aberta"|"relaxada"|"segurando"|"punho"|"apontando"; "eixo_e":[x,y,z] = direção do objeto, saindo do lado do polegar; "palma_e" = pra onde ela olha. O centro da pegada para no ponto de "mao_e": ponha o objeto ali. Vem com roupa de baixo ("roupa_base" = material). ~32 mil triângulos; não aceita cortar nem unir. O resumo devolve "humanos": onde ficou cada parte (topo, olho_e, mao_d, ombro_e, medidas da cintura...). Encaixe cabelo, roupa e acessório por esses números, nunca no chute.\n'
-+'- "roupas" do "humano": pano que nasce do corpo, já na medida e na pose: "roupas":[{"cobre":"tronco"|"pernas"|"saia", "material":..., "comprimento":0-1 (pernas e saia: da cintura ao tornozelo; tronco: 0 para na cintura, 1 desce 17 cm), "folga" m (tronco 0.01, pernas 0.02), "dobras" 0-1 (0.5), "borda":"rasgada"}]. Só no tronco: "manga" 0 (regata) a 1 (pulso), "decote":"redondo"|"v"|"alto", "decote_fundo" m. Só nas pernas: "bufante" 0-1 enche antes da barra. Na saia: "abre" 0-0.5. Tronco e saia passam por fora da calça ("por_dentro":true inverte). "detalhe" 0-2 (2; use 1 pra pesar 4x menos). Túnica = tronco + saia curta, com um cinto na emenda.\n'
-+'- "massa": UMA malha lisa e fechada que funde formas: bicho, pessoa, rosto. "bolas":[[x,y,z,raio],...] e "tubos":[[[x,y,z,raio],[x,y,z,raio],...],...] (2 pontos = reto; 3 a 16 = curva suave), em coordenadas locais. Forma também pode ser objeto: bola {"pos":[x,y,z],"raio":[rx,ry,rz],"rot":[...]} (achatada: músculo, crânio, focinho) e tubo {"pontos":[...]}, os dois com "fusao" e "detalhe" PRÓPRIOS. "fusao" (m, padrão 0.05; 0 = sem derreter); "detalhe" da peça 0.25-12 (padrão 1 ≈ 2000 triângulos); "detalhe" da forma 1-8 afina a malha SÓ em volta dela (pálpebra, boca, dedo). "simetria":"x" espelha na mesma malha: escreva um lado só. "subtrair":{"bolas":[...],"tubos":[...]} corta por último, até o que foi somado ali (narina, linha da boca). Até 96 formas. Sem "tamanho".\n'
-+'- "curva": tubo suave com tampas por "pontos":[[x,y,z],...]. tamanho[0]=raio, ou "raios":[r1,r2,...] = raio em cada ponto (cipó, caule, cabo).\n'
-+'- "cinta": FITA achatada por "pontos":[[x,y,z],...] (alça, cinto, cordão de crachá, correia, faixa): [largura, espessura]. Sem "virada" a fita abraça (cinto, alça de mochila); "virada":[x,y,z] aponta a face larga pra lá (deitada no peito: [0,0,1]). "fechada":true fecha o laço.\n'
-+'- "decalque": imagem num plano fino virado pra +Z (logo, etiqueta, número, código, rosto pintado), em PIXEL ART: "paleta":{"a":"#e8701e","b":"#1f3a5f"} (uma letra por cor) e "pixels":["aab.","a..b"] (de cima pra baixo; "." = transparente), até 128x128. [largura, altura] em m; um deles 0 = segue a proporção. Imagem de verdade: "imagem":"https://.../logo.png" (o servidor MCP baixa) ou "data:image/png;base64,..." no lugar de paleta e pixels; só PNG (JPG não), reduzida pra 512 px, transparência recorta. "nitido":true mantém pixel duro; "suave":true borra. Ponha 0.1 a 0.3 mm À FRENTE da face (pos z = face + 0.0002) e gire com "rot" pras outras faces. Silhueta grande e lisa: "contorno".\n'
-+'- "tronco": tubo curvo AFUNILADO com tampas por "pontos":[[x,y,z],...] (o 1º é a base). tamanho[0]=raio da base; tamanho[1]=afunilamento (padrão 0.72; menor = mais grosso até o topo). "base_larga" 0-1 (pé largo, padrão 0.3), "irregular" 0-0.1 (casca, padrão 0.035). Galhos: "ramos":{"n":5,"inicio":0.35,"fim":0.92 (faixa onde nascem, 0-1),"comprimento":0.5,"raio":0.4 (fração do raio local),"curvatura":0.25,"abertura":0.6 (quanto saem pro lado),"subramos":2 (por galho, máx 4)}. "raizes":{"n":5,"comprimento":0.5,"raio":0.45}. Uma peça gera tronco, galhos e raízes: prefira isso a dezenas de peças soltas.\n'
-+'- "folha": [largura, comprimento]; "curvatura" (ex 0.3) dobra no comprimento.\n'
-+'- "folhas": [largura, comprimento, quantidade] tufo saindo do mesmo ponto (grama, agave, samambaia, palmeira); "inclinacao" em graus (padrão 55), "curvatura" (padrão 0.4).\n'
-+'- "rocha": [raio_x, raio_y, raio_z] pedra facetada de base achatada; "irregular" 0-1 (padrão 0.5; maior = mais angular); "borda":"redonda" suaviza (seixo).\n'
-+'- "contorno": polígono livre extrudado: "contorno":[[x,y],...] (3 ou mais pontos no XY local, sem se cruzar); tamanho[2]=profundidade. Silhueta irregular, folha larga, placa. "arredondar" (m) arredonda as quinas: um número, ou lista com um raio por ponto (0 = viva). Cartão ou crachá: 4 pontos + "arredondar". Logo ou emblema (âncora, escudo, seta): UM contorno com a silhueta inteira, não várias caixas giradas; por cima da face, fino (ex. 0.4 mm). Veja o exemplo "cracha".\n'
-+'- "lamina": "contorno" no XY que AFINA até o fio. "espessura_base" (m, padrão 0.04), "espessura_fio" (m, padrão 0.002), "corte": lado afiado, "x"|"-x"|"y"|"-y" ou [dx,dy] (machado, faca, enxada); sem "corte" afia tudo (espada, lança). "rampa" (m) = largura do bisel; sem ela vai do fio à base. Fio curvo: 5 ou mais pontos. Sem "tamanho".\n'
-+'- "grupo": "partes":[...] (até 6 níveis) + "pos","rot","escala" (número ou [x,y,z]; toda peça aceita). Filhos em coordenadas LOCAIS; a origem do grupo é o pivô de giro e escala. Filho sem material herda o do grupo. "repetir" vale em grupo (4 pernas iguais).\n'
-+'- "afunilada": [largura_base, altura, profundidade_base] + "topo":[largura, profundidade, desloc_x, desloc_z] (deslocar inclina). Com "parede" (espessura) vira funil OCO, aberto em cima e embaixo. Funil, pirâmide cortada, frente inclinada: não empilhe caixas.\n'
-+'- "almofada": [largura, altura, profundidade] com faces estufadas (passa um pouco do "tamanho"). "estufamento": 0.2 quase caixa, 0.4 padrão, 0.55 sofá, 0.8 travesseiro. Sofá, colchão, assento, encosto e pufe: use esta, não "caixa" nem "massa".\n'
-+'- "moldura": [largura, altura, profundidade] + "parede" (espessura da borda). Furo atravessa em Z; "fundo" (espessura) fecha atrás e vira nicho/gaveta aberta pra +Z.\n'
-+'- "engrenagem": [raio, espessura], eixo no Y local; "dentes" (12), "dente" (altura do dente), "furo" (raio).\n'
-+'- "rachada": silhueta em placas com miolo ACESO nas fendas (lava, magia, gelo, minério). "contorno":[[x,y],...] no XY, "espessura" (m, em Z), "placas" 2-60 (padrão 12), "fenda" (m, padrão 0.012), "miolo" (material da luz; vira degradê), "material" das placas, "fio" (m; afina até a borda: lâmina), "relevo" 0-1. Sem "tamanho".\n'
-+'- "aneis": forma LIVRE em camadas, de baixo pra cima: "aneis":[{"y":0,"raio":0.5},...], "lados" 3 a 96 (padrão 8). "raio" e "y" aceitam LISTA, que se repete em volta: com "lados":14, "raio":[0.6,0.5] e "y":[-0.05,0.05] dão 7 pontas caídas. "raio":0 fecha em bico. Por anel: "giro" (graus; meio passo faz losangos) e "centro":[x,z] (entorta). Borda com espessura: comece por um anel menor por dentro. Copa, tronco, cristal, cogumelo, vaso, torre, chapéu. Sem "tamanho".\n'
-+'- "malha": forma LIVRE ponto a ponto: "pontos":[[x,y,z],...]. Sem "faces", embrulha numa casca convexa (pedra, gema: 8 a 20 pontos). Com "faces":[[0,1,2],[2,3,4,5],...] (índices a partir de 0) faz qualquer forma, até com reentrância; feche todos os lados.\n'
-+'- "varredura": um "perfil":[[x,y],...] qualquer (3 a 64 pontos) deslizando por "pontos":[[x,y,z],...]. "escala_perfil":[1,0.2] ou lista = afina/engrossa pelo caminho ([[larg,alt],...] muda a proporção); "torcer" em graus; "cima":[x,y,z] = pra onde o +Y do perfil aponta (padrão +Y; mude se o caminho sobe reto); "fechada":true emenda; "segmentos". Sem "tamanho". Garra, chifre, costela chata, corrimão, trilho, moldura.\n'
-+'- "extrusao": forma plana puxada. "plano":{"origem":[x,y,z] (centro da forma, a partir do "pos"),"normal":[nx,ny,nz] (direção da puxada),"u":[ux,uy,uz] (eixo horizontal, perpendicular à normal)}, "forma":{"tipo":"retangulo","w":m,"h":m} ou {"tipo":"circulo","r":m}, "altura": m puxados. Pino saindo de uma face.\n'
-+'- "grade": [largura, altura, profundidade, n_ripas] (ripas horizontais)\n'
-+'- "tela": [largura, altura, espessura] (emissiva)\n'
-+'- "led": [raio] (eixo Z, virado pra +Z)\n'
-+'- "vidro": [largura, altura, profundidade] (translúcido; aceita "chanfro" e "borda")\n'
-+'OPERADORES (em qualquer peça ou grupo):\n'
-+'- "distribuir" = muitas cópias de UMA peça (dente, espinho, escama, rebite, balaústre, pedra, folha). Escolha onde:\n'
-+'  {"em":"curva","pontos":[[x,y,z],...] (somados ao pos),"n":12,"orientar":"frente"|"tangente" (o +Z ou o +Y da peça segue a curva; sem isso ficam todas iguais),"fechada":true}\n'
-+'  {"em":"superficie","alvo":"corpo" (outra peça do MESMO grupo; o "pos" é ignorado),"n":40,"lado":"cima"|"baixo"|"frente"|"tras"|"esquerda"|"direita","afastamento":-0.01 (negativo enterra)}: o +Y da cópia aponta pra fora; "orientar":"manter" não gira. Sem alvo: "forma":"esfera"|"caixa"|"cilindro"|"plano" + "tamanho"\n'
-+'  {"em":"grade","grade":[4,1,3],"passo":[0.2,0,0.2]} (centrada no pos)\n'
-+'  Em todos: "escala":[1,0.5] (da primeira à última), "variacao" 0-1, "rotacao_var" em graus, "semente". Máximo 240 cópias. Poucas em linha reta: "repetir".\n'
-+'- "deformar" = {"eixo":"y","afunilar":0.6 ou [a,b],"entortar":[0.1,0] (metros que o topo desvia, em curva),"torcer":35 (graus),"ruido":0.01 (metros),"semente":2}, da base ao topo no eixo. Em peça de poucos vértices (caixa) o ruído só desalinha as quinas.\n'
-+'- "pelo" = pelagem de verdade por cima da peça (bicho, gola, tapete, cabelo): {"de":[x,y,z]} = de onde o pelo nasce e corre pra longe (focinho, redemoinho), em coordenadas da peça; sem ele, "sentido":[x,y,z]. "comprimento" em m: 0.02 ou [perto,longe] ([0.007,0.034] num cervo). "arrepio" 0-1 (0.3), "densidade" 0-3 (1), "evitar":[[x,y,z,raio],...] = sem pelo (olho, nariz). Até 30 mil triângulos por peça; pelo rente e barato: só "textura":"pelo" no material.\n'
-+'- "pintura" = manchas de cor macias em "massa" e malha densa; o pelo nasce na cor dela: [{"pos":[x,y,z],"raio":0.05 ou [rx,ry,rz],"cor":"#c4705a","forca":0-1,"borda":0-1 (1 = bem difusa)},...], em coordenadas da peça. Rosto: lábio, bochecha, nariz, barba; bicho: garganta, testa, contorno do olho. Veja "busto_humano".\n'
-+'- "voxelizar" = {"tamanho":0.05} vira cubinhos, ~12 triângulos por cubinho exposto: use 6 a 12 na maior medida.\n'
-+'- "cortar" = FURO E RECORTE DE VERDADE: "cortar":[{"tipo":"cilindro","tamanho":[0.05,0.4],"rot":[90,0,0]},...]. Cada item é uma peça do kit (aceita rot, repetir, distribuir, espelhar, grupo) com "pos" a partir do CENTRO da peça cortada, e no giro dela. Pra atravessar, passe 1 cm ou mais dos dois lados: nunca termine rente à face. "material" no cortador pinta a parede do furo. Janela, porta, cano, encaixe, boca, casa oca (corte uma caixa menor por dentro). Não simule buraco com peça preta. Veja o exemplo "lampiao".\n'
-+'- "intersectar":[...] = sobra só o que está dentro dessas peças (dado = caixa com "intersectar" uma esfera; fatia, cúpula, lente).\n'
-+'- "unir":true num GRUPO = funde numa casca só, sem face escondida; cada parte mantém o material, mas deixa de animar e de ser selecionada sozinha. Corpo rígido e impressão 3D. Cortes e uniões vêm antes de "deformar" e "voxelizar". "decalque" e "folha" são planos: não entram em corte nem união.\n'
-+'ACABAMENTO (na peça, no grupo ou na raiz):\n'
-+'- "facetado" = true (ou 0 a 1 = quanto os vértices saem do lugar; padrão 0.5): triângulos chapados (pedra, low poly). false tira uma peça da regra; "aneis" e "malha" já nascem assim.\n'
-+'- "variar_cor" = true (ou 0 a 1; padrão 0.35): cada triângulo num tom, mais escuro embaixo. Só com facetado: em peça lisa vira retalho.\n'
-+'- "manchas" = true (ou 0 a 1, padrão 0.3) ou {"forca":0.4,"tamanho":0.05 (m)}: tom que varia SUAVE (sujeira, desbotado, areia, terra, madeira velha). É a escolha pra peça lisa.\n'
-+'- "semente" (número, em tudo que é irregular): mude entre peças parecidas; a mesma semente repete o resultado.\n'
-+'- LOW POLY: VOCÊ desenha as facetas. Veja quantos lados, onde a silhueta dobra e onde tem ponta, e ponha um anel em cada dobra; varie os números das listas e use "variar_cor". Não empilhe "cone" liso. Ex. de camada de pinheiro: {"nome":"camada","tipo":"aneis","lados":14,"aneis":[{"y":0.1,"raio":0.4},{"y":[-0.06,0.06],"raio":[0.66,0.55]},{"y":[0,0.11],"raio":[0.65,0.54]},{"y":[0.3,0.36],"raio":[0.4,0.36],"giro":13},{"y":0.62,"raio":0.1}],"material":"folha_verde","variar_cor":0.4}\n'
-+'MATERIAL (campo "material" da peça): nome da paleta, "#HEX", nome criado em "materiais" na raiz, ou objeto {"base":"madeira","cor":"#654321","rugosidade":0.9}. O que se repete vai em "materiais":{"nome_material":{...}}, e "base" herda de outro. Propriedades: "nome" (exibido), "cor" (#RGB, #RRGGBB ou #RRGGBBAA), "rugosidade" 0-1, "metalico" 0-1, "opacidade" 0-1 (1 = sólido), "transparente", "emissivo" (#HEX de luz própria) + "intensidade_emissiva" 0-3, "lado_duplo" (só superfície fina, como folha; nunca pra esconder erro). Metal: "metalico" 0.7 a 1 e "rugosidade" 0.25 a 0.5 (polido é baixa, fosco é alta). Na paleta, led, tela e lava já acendem.\n'
-+'- "textura" no material: "veio" (madeira), "tijolo", "ladrilho" (piso/azulejo), "tecido" (trama), "escovado" (metal), "ruido" (irregular suave), "pixel" (quadradinhos de tom), "pelo" (fios), "desgaste" (partes gastas) ou um PNG (link pelo servidor MCP, ou "data:image/png;base64,..."; sem "cor", sai nas cores dela). Segue a forma sozinha, com relevo e brilho. "escala_textura" = m que uma repetição cobre (veio 0.4, tijolo 0.5, ladrilho 0.6, tecido 0.12, escovado 0.3, ruido 0.35, desgaste 0.4; em "pixel", UM quadradinho, 0.02), "forca_textura" 0-1 (padrão 0.6), "giro_textura":90 (vira os riscos; o veio já corre no comprimento), "relevo" 0-1 (padrão 0.5; 0 desliga; em "pixel" e PNG, 0). Ou junto: "textura":{"tipo":"pixel","escala":0.04,"forca":0.5,"semente":5}. "manchas" soma com textura; "variar_cor" não.\n'
-+'- Realista (escaneado): "textura":{"tipo":"/texturas/nogueira_cor.jpg","normal":"/texturas/nogueira_normal.jpg","aspereza":"/texturas/nogueira_arm.jpg","escala":0.8,"veio":true} (madeira) ou "la_cor", "la_normal", "la_arm" com "escala":0.27 (estofado); "cor" tinge. Aceita links próprios de JPG.\n'
-+'- "arranhoes" no material, sozinho ou sobre textura: 0 a 1 (0.2 = pouco uso, 0.5 = usado, 1 = surrado) ou {"quantidade":0.5,"cor":"#b8bcc2","metalico":0.9,"semente":3}. Sem "cor", o risco é um tom mais claro da peça; com "cor" e "metalico", mostra o metal embaixo da tinta. O desenho cobre 0.5 m: em peça pequena (fecho, alça) baixe "escala_textura" pra 0.15. Não vale em transparente.\n'
-+'CAMPOS de toda peça: "nome" (snake_case), "tipo", "tamanho", "pos" [x,y,z] = CENTRO da peça, "rot" [rx,ry,rz] em graus, "material", "repetir" {"n":4,"passo":[x,y,z]}, "espelhar" "x"|"y"|"z" (cria também a cópia do outro lado da origem do pai; vale pra grupo; não descreva os dois lados à mão).\n';
-KIT+='"travado":true numa peça = o usuário travou: não altere nem remova.\n'
-+'"animacoes" no nível raiz, só se pedirem movimento: {"ligada":[{"alvo":"grupo/peca","faz":"girar","eixo":"y","voltas":1,"tempo":2}]}. "faz": "girar" (voltas em cada "tempo" s; negativo inverte), "balancar" ("graus"), "deslizar" ("ate":[dx,dy,dz] a partir da posição), "pulsar" ("escala":1.1). Eixo é o LOCAL da peça (cilindro e engrenagem giram em "y"); o pivô é a origem da peça ou do grupo. Vai e volta por padrão; "modo":"ida" só vai (abrir porta). "atraso" em s. "alternar":true inverte uma sim, uma não, as cópias de "repetir".\n';
-var RULES='REGRAS:\n'
-+'- Unidades em metros. Y pra cima, chão em y=0, centro do objeto em x=0 e z=0, frente virada pra +Z.\n'
-+'- Na folha FRENTE (câmera em +Z) o +X fica à direita. Na folha LADO (câmera em +X) a frente fica à ESQUERDA. Na folha TOPO a frente fica EMBAIXO. As referências podem ter o lado espelhado: confirme pelos detalhes.\n'
-+'- Orçamento: até uns 8000 triângulos (modelo principal mais rico: "orcamento_triangulos":14000 na raiz; bicho ou pessoa realista: 60000, veja "cabeca_cervo") e 80 partes folha escritas, sem contar grupos e cópias.\n'
-+'- SOMBRA nos cantos vem pronta (encosto, furo, chão): não imite com peça escura. "sombra" 0-1 na raiz (padrão 0.8; 0 desliga: objeto que voa ou gira solto).\n'
-+'- Fidelidade: proporções, posição e tamanho de cada parte, número de itens repetidos e cores batem com a referência. Não invente partes que ela não mostra.\n'
-+'- Detalhe que o kit já faz (rejunte, veio, risco, rachadura, fita, repetição) não se monta peça por peça.\n'
-+'- Natureza: silhueta torta e assimétrica; varie inclinação, escala, posição e "semente". Árvore: 1 "tronco" com "ramos" e "raizes" + 3 a 6 "folhagem"/"organico" desalinhadas nas pontas dos galhos, não uma pilha de cones iguais. Copa folha por folha: um raminho em "malha" (folha = 4 a 8 triângulos) com "distribuir" em "superficie", alvo = "tronco" fino com "ramos"; "folha" e "folhas" são caras pra centenas de cópias. Plantas: "folhas" e "curva" com "raios". Pedras: "rocha" de tamanhos diferentes, meio sobrepostas.\n'
-+'- Bichos e personagens: corpo, cabeça e membros em 1 ou poucas "massa" ("tubos" nos membros e pescoço); roupa e acessórios por cima, em peças separadas. Não monte o corpo com caixas e esferas soltas.\n'
-+'- Objeto complexo: grupos nomeados por função ("estrutura", "copa"). O que se move ou se repete junto fica no mesmo grupo, com a origem no ponto de articulação.\n';
+function encaixa(s){return s.replace('{{expressoes}}',Object.keys(M.EXPR).join(', ')).replace('{{formas}}',M.HUM_FORMAS.join(', '))}
+/* Peças ou operadores dos temas escolhidos, mais os que eles pegam emprestado ("usa") */
+function itens(campo,temas){
+  var quer={};temas.forEach(function(t){nomesDe(t).forEach(function(n){quer[n]=1})});
+  return [].concat.apply([],TODOS.map(function(t){return t[campo]})).filter(function(p){return quer[p.nome]}).map(function(p){return p.texto});
+}
+function kit(temas){
+  var t=escolhe(temas);
+  return encaixa(linhas([BASE['Peças']].concat(itens('pecas',t),BASE.Operadores,itens('operadores',t),BASE.Acabamento,BASE.Material,BASE.Campos)));
+}
+function regras(temas){return linhas([BASE.Regras].concat(escolhe(temas).map(function(t){return t.regras})))}
+/* Receita e índice só com tema escolhido: quem leva tudo não precisa do índice, e não se sabe qual receita vale. */
+function receita(temas){
+  var t=escolhe(temas);if(t===TODOS)return '';
+  return t.filter(function(x){return x.receita}).map(function(x){return '\nRECEITA DE '+x.nome.toUpperCase()+' (a ordem que já deu certo):\n'+x.receita+'\n'}).join('');
+}
+function indice(temas){
+  var t=escolhe(temas);if(t===TODOS)return '';
+  var tem=[].concat.apply([],t.map(nomesDe)),l=[];
+  TODOS.forEach(function(x){x.pecas.concat(x.operadores).forEach(function(p){if(tem.indexOf(p.nome)<0)l.push('- "'+p.nome+'" ('+x.id+'): '+p.resumo)})});
+  return l.length?'\nTAMBÉM EXISTEM, fora do que foi escolhido (nome, tema e pra que serve). Se o modelo depender de uma, não chute os campos: peça o tema dela antes de montar.\n'+l.join('\n')+'\n':'';
+}
+var KIT=kit(),RULES=regras();
 var PATCH='Responda SÓ com JSON contendo o que MUDA. Nunca repita peça nem campo que já está certo:\n'
 +'{"diferencas":["até 6, curtas, as maiores primeiro"],"nota":0-10 (fidelidade ANTES da correção),"pronto":true só se já está fiel,"mudar":{"funil":{"pos":[0,1.8,0]},"rolo/eixo":{"tamanho":[0.09,0.84],"chanfro":null}},"remover":["cano"],"adicionar":[{"em":"rolo","partes":[{peça completa}]}],"materiais":{"novo":{"cor":"#RRGGBB"}}}\n'
 +'- Endereço é o nome da peça; filho de grupo é "grupo/filho".\n- "mudar": só os campos alterados, cada um com o valor novo inteiro; null apaga o campo.\n- "em": endereço do grupo; "" é a raiz. Omita as chaves que ficarem vazias.\n- "animacoes":{"nome":[lista completa dessa animação]} só se o movimento mudar.\n';
 function palText(){return Object.keys(PAL).map(function(k){return k+' '+PAL[k]}).join(', ')}
-function guideText(){
+/* O manual sem o pedido em volta: paleta, kit, regras, receita e índice */
+function manual(temas){return 'Paleta de materiais: '+palText()+'.\n\n'+kit(temas)+'\n'+regras(temas)+receita(temas)+indice(temas)}
+/* Só a base, pra quem ainda não disse o tema: o que existe em cada um */
+function apresenta(){
+  return 'Isto é só a BASE, o que todo modelo usa. Antes de montar, chame de novo com o tema do modelo (vale mais de um), que traz as peças próprias dele:\n'
+  +TEMAS.map(function(t){return '- "'+t.id+'"'+(t.receita?' (com receita)':'')+': '+t.para+'. Traz '+t.pecas.join(', ')}).join('\n')
+  +'\n- "tudo": o guia inteiro, sem receita\n\nPaleta de materiais: '+palText()+'.\n\n'+encaixa(linhas([BASE['Peças'],BASE.Operadores,BASE.Acabamento,BASE.Material,BASE.Campos]))+'\n'+BASE.Regras+'\n';
+}
+function guideText(temas){
   return 'Você é um modelador 3D. Vou te mostrar imagens de referência de UM objeto (qualquer coisa: mecânico, natural, construção, veículo, mobília, cenário...) e você devolve a spec JSON que reconstrói esse objeto com o kit de peças abaixo. Esse kit é tudo que você pode usar.\n\n'
   +'O QUE EU QUERO:\n[OPCIONAL: nome, tamanho aproximado em metros, o que não pode errar. Se houver imagens, elas mandam.]\n\n'
-  +'Paleta de materiais: '+palText()+'.\n\n'+KIT+'\n'+RULES
+  +manual(temas)
   +'\nPrimeiro meça nas imagens as proporções largura:altura:profundidade e liste as partes que você enxerga. Depois monte.\n'
   +'Responda SÓ com um bloco JSON, sem explicação, neste formato (exemplo de formato, não de conteúdo):\n'
   +'{"analise":{"proporcao_LxAxP":[x,y,z],"partes_vistas":["..."]},"nome":"nome_do_objeto","materiais":{"meu_material":{"cor":"#8A5A33","rugosidade":0.8}},"partes":[\n'
@@ -89,7 +60,7 @@ function guideText(){
   +' {"nome":"pedras","tipo":"grupo","pos":[0.5,0,0.3],"material":"pedra","partes":[{"nome":"pedra_a","tipo":"rocha","tamanho":[0.25,0.15,0.2],"pos":[0,0.08,0],"semente":4},{"nome":"pedra_b","tipo":"rocha","tamanho":[0.12,0.08,0.1],"pos":[0.25,0.04,0.1],"semente":9}]}\n'
   +']}';
 }
-return {KIT:KIT,RULES:RULES,PATCH:PATCH,palText:palText,guideText:guideText};
+return {KIT:KIT,RULES:RULES,PATCH:PATCH,TEMAS:TEMAS,palText:palText,manual:manual,apresenta:apresenta,guideText:guideText};
 }
-return {criar:criar};
+return {criar:criar,TEMAS:TEMAS};
 });

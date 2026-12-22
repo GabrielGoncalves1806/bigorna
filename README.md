@@ -29,7 +29,7 @@ Fica em `/api/mcp` (Streamable HTTP). A spec vai e volta em cada chamada; só `p
 
 | Ferramenta | O que faz |
 |---|---|
-| `guia` | Peças, materiais e regras pra escrever uma spec |
+| `guia` | Peças, materiais, regras e receita pra escrever uma spec. `tema` escolhe o assunto: `pessoa`, `bicho`, `maquina`, `construcao`, `natureza`, `objeto` ou `tudo` (vale uma lista). Sem tema, vem a base e a lista |
 | `validar_spec` | Tipo ou material desconhecido, peça flutuando, enterrada ou escondida, escala absurda |
 | `criar_modelo` | Resumo, problemas e GLB em base64 (`incluir_glb: false` pula o arquivo) |
 | `aplicar_patch` | Aplica só o que muda e devolve a spec corrigida |
@@ -135,7 +135,7 @@ Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no
 
 ## Na interface
 
-- **Gerar, copiar e colar:** descreve o modelo, copia o pedido, manda pra tua IA com as imagens e cola a resposta ali mesmo. **Copiar correção** pede só o que muda.
+- **Gerar, copiar e colar:** marca o que vai ser (pessoa, máquina, natureza...), descreve o modelo, copia o pedido, manda pra tua IA com as imagens e cola a resposta ali mesmo. **Copiar correção** pede só o que muda.
 - **Gerar, direto com o GPT:** gera e corrige pela API da OpenAI com a tua chave, que só é enviada pra `api.openai.com`. Fica guardada no navegador, sem criptografia, se marcar "Lembrar".
 - **Seleção:** `⌘` ou `Ctrl`+clique soma peças, no 3D ou na lista. `⌘G` agrupa. O botão direito move de grupo, troca o pivô, trava e anima.
 - **Travar (`L`):** a peça não move, não apaga, e a correção da IA não mexe nela.
@@ -159,14 +159,15 @@ O brilho em volta da `lava` é do motor do jogo: no Godot, liga o Glow no WorldE
 app/page.tsx               home com a galeria
 public/index.html          editor (/editor)
 public/motor/bigorna.js    spec -> peças -> GLB/FBX, correção e animação (navegador e Node)
-public/motor/guia.js       o que a IA precisa saber
+guia/*.md                  o que a IA precisa saber: base e um arquivo por tema, com a receita
+public/motor/guia.js       monta o guia com os temas escolhidos (lê temas.js, gerado de guia/)
 public/motor/validar.js    problemas da spec
 public/motor/vistas.js     desenha as 4 vistas e a capa sem navegador
 lib/  app/api/             servidor MCP, banco e galeria
 exemplos/  test/
 ```
 
-Peça nova: a geometria entra em `makePart` e o nome em `TIPOS` (`bigorna.js`), mais uma linha no `KIT` (`guia.js`).
+Peça nova: a geometria entra em `makePart` e o nome em `TIPOS` (`bigorna.js`), mais a explicação no tema dela, em `guia/` (`### nome | pra que serve` e o texto embaixo). Outro tema que também use a peça põe o nome em `usa`. Depois, `npm run guia`: o site abre sem servidor e não consegue ler `.md`, então o texto vai pra `public/motor/temas.js`. O teste avisa se esquecer.
 
 ## Testes
 

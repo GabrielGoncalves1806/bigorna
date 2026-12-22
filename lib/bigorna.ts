@@ -185,9 +185,13 @@ export function textoDaSpec(spec: Spec): string {
   return motor().fmtSpec(spec);
 }
 
-export function guia(): string {
+/** Temas do guia, na ordem de guia/base.md. "tudo" é o guia inteiro. */
+export const TEMAS: string[] = [...Guia.TEMAS.map((t: { id: string }) => t.id), 'tudo'];
+
+/** Sem tema, só a base e a lista de temas. */
+export function guia(temas: string[] = []): string {
   const G = Guia.criar(motor());
-  return `Paleta de materiais: ${G.palText()}.\n\n${G.KIT}\n${G.RULES}\nFormato da spec: {"nome":"...","materiais":{...},"partes":[...]}\n\nPra corrigir um modelo use aplicar_patch com {"mudar":{"grupo/peca":{"campo":valor}},"remover":["peca"],"adicionar":[{"em":"grupo","partes":[...]}]}. null apaga o campo.`;
+  return `${temas.length ? G.manual(temas) : G.apresenta()}\nFormato da spec: {"nome":"...","materiais":{...},"partes":[...]}\n\nPra corrigir um modelo use aplicar_patch com {"mudar":{"grupo/peca":{"campo":valor}},"remover":["peca"],"adicionar":[{"em":"grupo","partes":[...]}]}. null apaga o campo.`;
 }
 
 /** O que um exemplo ensina: operadores e texturas que ele usa, pra IA escolher qual abrir. */

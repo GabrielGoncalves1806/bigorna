@@ -2,7 +2,7 @@ import { createMcpHandler } from 'mcp-handler';
 import { z } from 'zod';
 import { comToken } from '../../../lib/auth';
 import { listar, pegar, SemBanco } from '../../../lib/banco';
-import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, recursos, textoDaSpec } from '../../../lib/bigorna';
+import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, recursos, TEMAS, textoDaSpec } from '../../../lib/bigorna';
 import { CATEGORIAS } from '../../../lib/categorias';
 import { publicar } from '../../../lib/galeria';
 
@@ -35,10 +35,10 @@ const handler = createMcpHandler(
   (server) => {
     server.registerTool('guia', {
       title: 'Guia da Bigorna',
-      description: 'Peças, materiais e regras pra escrever uma spec. Leia antes de criar o primeiro modelo.',
-      inputSchema: z.object({}),
+      description: 'Peças, materiais, regras e receita pra escrever uma spec. Leia antes de criar o primeiro modelo, já com o tema do que vai modelar: pessoa, bicho, maquina, construcao, natureza ou objeto. Vale mais de um: samurai com espada é ["pessoa","objeto"].',
+      inputSchema: z.object({ tema: z.union([z.enum(TEMAS), z.array(z.enum(TEMAS))]).optional().describe('um tema ou uma lista. "tudo" traz o guia inteiro; sem tema, vem só a base e a lista de temas') }),
       annotations: { readOnlyHint: true },
-    }, async () => ({ content: [texto(guia())] }));
+    }, async (a) => ({ content: [texto(guia([a.tema ?? []].flat()))] }));
 
     server.registerTool('validar_spec', {
       title: 'Validar spec',

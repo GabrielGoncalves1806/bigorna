@@ -113,6 +113,12 @@ try {
   await page.$eval('#bGuide', b => b.click()); const guia = await page.evaluate(() => window.__copy);
   await page.$eval('#bFix', b => b.click()); const fix = await page.evaluate(() => window.__copy);
   is(guia.includes('engrenagem') && fix.includes('SPEC ATUAL') && !fix.includes('KIT ('), 'copia guia e correção, e a correção não repete o kit');
+  { const copia = async () => { await page.$eval('#bGuide', b => b.click()); return page.evaluate(() => window.__copy) }, liga = t => page.$eval('#temas [data-tema=' + t + ']', b => b.click()), ligados = () => page.$$eval('#temas [aria-pressed=true]', l => l.map(b => b.dataset.tema).join());
+    is(await ligados() === 'tudo' && /"humano": corpo/.test(guia) && /"engrenagem": \[/.test(guia), 'sem escolher, o pedido leva tudo', await ligados());
+    await liga('pessoa'); const pes = await copia(); is(await ligados() === 'pessoa' && /"humano": corpo/.test(pes) && /RECEITA/.test(pes) && !/"engrenagem": \[/.test(pes) && pes.length < guia.length, 'escolher um tema muda o pedido copiado', [await ligados(), pes.length]);
+    await liga('maquina'); const dois = await copia(); is(await ligados() === 'pessoa,maquina' && /"humano": corpo/.test(dois) && /"engrenagem": \[/.test(dois), 'dá pra marcar mais de um', await ligados());
+    await liga('pessoa'); await liga('maquina'); is(await ligados() === 'tudo' && await copia() === guia, 'desmarcar todos volta pra tudo', await ligados());
+    await liga('bicho'); await liga('tudo'); is(await ligados() === 'tudo' && await copia() === guia, 'e clicar em tudo limpa os temas', await ligados()) }
   await apply('{"nome":"m","partes":[{"nome":"ruim","tipo":"massa","bolas":[[0,0,0,-1]]},{"nome":"vazia","tipo":"massa"},{"nome":"tubo_torto","tipo":"massa","tubos":[[[0,0,0,0.1]]]},{"nome":"ok","tipo":"caixa"},{"nome":"boa","tipo":"massa","pos":[0.5,0,0],"bolas":[[0,0,0,0.1]]}]}');
   l = await logs(); const tris = Number(await page.$eval('#sTris', e => e.textContent.replace(/\D/g, '')));
   is(l.some(x => /"ruim"\) ignorada.*raio/.test(x)) && l.some(x => /"vazia"\) ignorada.*bolas/.test(x)) && l.some(x => /"tubo_torto"\) ignorada/.test(x)), 'massa inválida vira aviso em português');
