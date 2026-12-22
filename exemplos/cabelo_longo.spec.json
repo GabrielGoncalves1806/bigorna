@@ -1,0 +1,6 @@
+{"nome":"cabelo_longo",
+"orcamento_triangulos":90000,
+"materiais":{"pele":{"cor":"#f0c8a8","rugosidade":0.6}},
+"partes":[
+ {"nome":"corpo","tipo":"humano","altura":1.62,"cabeca":1.15,"rosto":"anime","material":"pele","sexo":"feminino","idade":20,"musculo":0.3,"olhos":"#3f6fb5","sobrancelha":"#8a5a2c","expressao":"feliz","roupas":[{"cobre":"tronco","material":"#b8495a","manga":0.3,"comprimento":0.4,"folga":0.018,"detalhe":1},{"cobre":"pernas","material":"#33405a","detalhe":1}],"cabelo":{"material":{"cor":"#c98b45","rugosidade":0.5},"mechas":[{"nasce":[-118,74],"ponta":[-0.12,-0.26,-0.1],"grossura":0.085,"passa":[[-0.12,0.16,-0.05],[-0.13,-0.05,-0.085]],"ate":{"nasce":[118,74],"ponta":[0.12,-0.26,-0.1],"passa":[[0.12,0.16,-0.05],[0.13,-0.05,-0.085]]},"n":8,"varia":0.1},{"nasce":[40,76],"ponta":[0.105,-0.12,0.06],"grossura":0.06,"passa":[[0.1,0.2,0.06],[0.118,0.05,0.055]],"espelhar":true},{"nasce":[75,74],"ponta":[0.125,-0.2,0.005],"grossura":0.085,"passa":[[0.115,0.18,0.01],[0.13,0,0.005]],"espelhar":true},{"nasce":[-12,76],"ponta":[-0.075,0.13,0.125],"grossura":0.055,"ate":{"nasce":[16,76],"ponta":[0.085,0.13,0.12]},"n":5,"varia":0.12}]}}
+]}

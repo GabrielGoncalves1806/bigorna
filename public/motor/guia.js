@@ -13,7 +13,7 @@ function escolhe(temas){
 function linhas(l){return l.filter(Boolean).join('\n')+'\n'}
 function criar(M){
 var PAL=M.PAL;
-function encaixa(s){return s.replace('{{expressoes}}',Object.keys(M.EXPR).join(', ')).replace('{{formas}}',M.HUM_FORMAS.join(', '))}
+function encaixa(s){return s.replace('{{expressoes}}',Object.keys(M.EXPR).join(', ')).replace('{{formas}}',M.HUM_FORMAS.join(', ')).replace('{{formas_anime}}',M.ANIME_FORMAS.join(', '))}
 /* Peças ou operadores dos temas escolhidos, mais os que eles pegam emprestado ("usa") */
 function itens(campo,temas){
   var quer={};temas.forEach(function(t){nomesDe(t).forEach(function(n){quer[n]=1})});

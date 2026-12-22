@@ -1,0 +1,5 @@
+{"nome":"cabelo_curto",
+"orcamento_triangulos":90000,
+"partes":[
+ {"nome":"corpo","tipo":"humano","altura":1.8,"idade":30,"material":"#d6946f","roupas":[{"cobre":"tronco","material":"#4a5560","manga":0.25,"detalhe":1},{"cobre":"pernas","material":"#2c3440","detalhe":1}],"cabelo":{"volume":0.2,"material":{"cor":"#5a3a24","rugosidade":0.6},"mechas":[{"nasce":[180,74],"ponta":[-0.075,0.205,0.1],"grossura":0.06,"curva":0.1,"passa":[[-0.05,0.262,0.03]],"ate":{"nasce":[150,74],"ponta":[0.085,0.2,0.09],"passa":[[0.06,0.262,0.02]]},"n":6,"varia":0.12},{"nasce":[-50,62],"ponta":[-0.099,0.12,0.045],"grossura":0.05,"curva":0.06,"ate":{"nasce":[-110,62],"ponta":[-0.099,0.11,-0.045]},"n":4,"varia":0.1,"espelhar":true},{"nasce":[-150,60],"ponta":[-0.065,0.06,-0.112],"grossura":0.055,"curva":0.06,"ate":{"nasce":[150,60],"ponta":[0.065,0.06,-0.112]},"n":5,"varia":0.1}]}}
+]}

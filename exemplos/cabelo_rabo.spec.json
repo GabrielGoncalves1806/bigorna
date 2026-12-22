@@ -1,0 +1,5 @@
+{"nome":"cabelo_rabo",
+"orcamento_triangulos":90000,
+"partes":[
+ {"nome":"corpo","tipo":"humano","altura":1.68,"sexo":"feminino","idade":25,"etnia":"negra","material":"#8a5638","roupas":[{"cobre":"tronco","material":"#d8d2c4","manga":0,"folga":0.018,"detalhe":1},{"cobre":"pernas","material":"#39424e","detalhe":1}],"cabelo":{"volume":0.15,"material":{"cor":"#2a1d17","rugosidade":0.5},"mechas":[{"nasce":[-96,8],"ponta":[0,0.2,-0.125],"grossura":0.05,"curva":0.02,"chata":0.8,"afina":0.2,"ate":{"nasce":[-6,33],"ponta":[0,0.215,-0.12]},"n":6,"varia":0,"espelhar":true},{"nasce":[150,-22],"ponta":[0,0.19,-0.125],"grossura":0.05,"curva":0.02,"chata":0.8,"afina":0.2,"espelhar":true},{"nasce":[180,-26],"ponta":[0,0.19,-0.125],"grossura":0.05,"curva":0.02,"chata":0.8,"afina":0.2},{"nasce":[180,34],"ponta":[0,-0.09,-0.16],"grossura":0.075,"afina":0.3,"passa":[[0,0.215,-0.17],[0,0.08,-0.185]]},{"nasce":[176,34],"ponta":[0.035,-0.05,-0.17],"grossura":0.06,"afina":0.3,"passa":[[0.02,0.21,-0.165],[0.04,0.08,-0.18]],"espelhar":true}]}}
+]}

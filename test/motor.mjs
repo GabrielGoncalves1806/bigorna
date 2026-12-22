@@ -98,8 +98,9 @@ console.log('formas livres');
 is(/"lamina"/.test(Guia.criar(Motor.criar(T)).KIT) && /"facetado"/.test(Guia.criar(Motor.criar(T)).KIT), 'guia ensina os dois');
 
 console.log('exemplos');
+const Humano = req('../public/motor/humano.js'); Humano.rosto = req('../public/motor/rosto.js'); // sem o corpo, exemplo que é só gente sai vazio e não testa nada
 for (const f of readdirSync(resolve(here, '../exemplos'))) {
-  const s = JSON.parse(readFileSync(resolve(here, '../exemplos', f), 'utf8')), m = monta(s), { ok, j, bin } = lerGlb(m.M.toGlb(m.root, m.clips));
+  const s = JSON.parse(readFileSync(resolve(here, '../exemplos', f), 'utf8')), m = monta(s, Motor.criar(T, { humano: Humano })), { ok, j, bin } = lerGlb(m.M.toGlb(m.root, m.clips));
   const tris = j.meshes.reduce((t, q) => t + (q.primitives[0].indices != null ? j.accessors[q.primitives[0].indices].count : j.accessors[q.primitives[0].attributes.POSITION].count) / 3, 0);
   const dentro = j.bufferViews.every(b => b.byteOffset % 4 === 0 && b.byteOffset + b.byteLength <= bin.length), erros = Validar.criar(T, m.M).validar(m.s, m.root, m.w).filter(p => p.nivel === 'erro');
   is(ok && dentro && tris === m.M.countTris(m.root) && !erros.length && !/null|NaN/.test(JSON.stringify(j.accessors)) && (j.animations || []).length === m.clips.filter(c => c.tracks.length).length, `${f}: GLB válido, ${tris} triângulos`, { ok, dentro, tris, erros });

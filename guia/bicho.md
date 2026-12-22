@@ -12,7 +12,7 @@ usa: varredura
 ## Operadores
 
 ### pelo | pelagem em mechas por cima de uma peça
-- "pelo" = pelagem de verdade por cima da peça (bicho, gola, tapete, cabelo): {"de":[x,y,z]} = de onde o pelo nasce e corre pra longe (focinho, redemoinho), em coordenadas da peça; sem ele, "sentido":[x,y,z]. "comprimento" em m: 0.02 ou [perto,longe] ([0.007,0.034] num cervo). "arrepio" 0-1 (0.3), "densidade" 0-3 (1), "evitar":[[x,y,z,raio],...] = sem pelo (olho, nariz). Até 30 mil triângulos por peça; pelo rente e barato: só "textura":"pelo" no material.
+- "pelo" = pelagem de verdade por cima da peça (bicho, gola, tapete): {"de":[x,y,z]} = de onde o pelo nasce e corre pra longe (focinho, redemoinho), em coordenadas da peça; sem ele, "sentido":[x,y,z]. "comprimento" em m: 0.02 ou [perto,longe] ([0.007,0.034] num cervo). "arrepio" 0-1 (0.3), "densidade" 0-3 (1), "evitar":[[x,y,z,raio],...] = sem pelo (olho, nariz). Até 30 mil triângulos por peça; pelo rente e barato: só "textura":"pelo" no material.
 
 ### tufos | pelo grosso esculpido: juba, estatueta
 - "tufos" = pelo GROSSO, de forma, em mechas gordas sobrepostas (estatueta, juba, desenho; fio fino é "pelo"): {"de":[x,y,z]} = de onde corre, ou "sentido":[x,y,z], ou "caminho":[[x,y,z],...] = segue a linha (rabo). "comprimento" m: 0.05 ou [perto,longe]; "largura" m (0.44 do comprimento); "levantar" 0-1 = ponta pra fora (0.4; juba 0.6), "curva" 0-1, "densidade" (1), "evitar" como no "pelo", "riscos" 0-1 = pincelada (0.7; 0 lisa). Leva a cor da "pintura". 80 triângulos cada. Uma peça por região: rosto, juba, tronco, rabo.
