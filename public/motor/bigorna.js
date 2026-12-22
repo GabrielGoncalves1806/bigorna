@@ -1158,13 +1158,13 @@ function plantarPelo(root,warns){
         var s=Math.sqrt(R()),w=R(),B=[1-s,s*(1-w),s*w],m=function(at,z){return B[0]*at.array[t[0][0]*at.itemSize+z]+B[1]*at.array[t[0][1]*at.itemSize+z]+B[2]*at.array[t[0][2]*at.itemSize+z]},p=[m(P,0),m(P,1),m(P,2)],nn=[m(N,0),m(N,1),m(N,2)],h=Math.hypot(nn[0],nn[1],nn[2])||1;nn=nn.map(function(v){return v/h});
         if(ev.some(function(e){return Math.hypot(p[0]-e[0],p[1]-e[1],p[2]-e[2])<e[3]}))continue;
         var u=fluxo(fl,p[0],p[1],p[2],nn[0],nn[1],nn[2]),g0=(R()-.5)*.5,cs=Math.cos(g0),sn=Math.sin(g0),lx=[u[1]*nn[2]-u[2]*nn[1],u[2]*nn[0]-u[0]*nn[2],u[0]*nn[1]-u[1]*nn[0]],dir=u.map(function(v,z){return v*cs+lx[z]*sn}),lat=lx.map(function(v,z){return v*cs-u[z]*sn}),
-          co=comp(p[0],p[1],p[2])*(.7+.65*R()),la=co*(co>.018?.2:.3)*larg,ev1=co*(.06+fl.lev*(.35+.5*R())),seg=co>.018?2:1,o0=V.length/3,cu=Math.floor(R()*4)/4,vi=R()<.5,br=.88+.12*R(),so=K?m(K,0)/255:1;
+          co=comp(p[0],p[1],p[2])*(.7+.65*R()),la=co*(co>.018?.2:.3)*larg,ev1=co*(.06+fl.lev*(.35+.5*R())),seg=co>.018?2:1,o0=V.length/3,cu=Math.floor(R()*4)/4,vi=R()<.5,br=.88+.12*R(),so=K?[m(K,0)/255,m(K,1)/255,m(K,2)/255]:[1,1,1];
         for(k=0;k<=seg;k++){
           var e=k/seg,al=ev1*Math.sin(e*1.9)/Math.sin(1.571)-co*.03*(1-e);
           var bico=seg===1&&k===1;/* mecha curta é um triângulo: acaba em ponta e pesa menos */
           for(var z=bico?0:-1;z<2;z+=2){
             for(var y=0;y<3;y++){V.push(p[y]+dir[y]*co*e*.97+nn[y]*al+lat[y]*la*z);M.push(nn[y]*.93+dir[y]*.18+lat[y]*z*.22)}
-            U.push(cu+(bico?.125:(z>0)!==vi?.249:.001),e*.995);var cc=Math.round(255*so*br*(.86+.14*e));C.push(cc,cc,cc,255);
+            U.push(cu+(bico?.125:(z>0)!==vi?.249:.001),e*.995);var cc=255*br*(.86+.14*e);C.push(Math.round(cc*so[0]),Math.round(cc*so[1]),Math.round(cc*so[2]),255);
           }
           if(bico)I.push(o0,o0+1,o0+2);else if(k)I.push(o0+k*2-2,o0+k*2-1,o0+k*2,o0+k*2-1,o0+k*2+1,o0+k*2);/* frente pra fora: no verso o visualizador inverte a luz e a mecha sai preta */
         }
@@ -1172,9 +1172,37 @@ function plantarPelo(root,warns){
     });
     if(!I.length)return;
     var x=new THREE.BufferGeometry();x.setAttribute('position',new THREE.Float32BufferAttribute(V,3));x.setAttribute('normal',new THREE.Float32BufferAttribute(M,3));x.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));x.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(C),4,true));x.setIndex(I);
-    var nome=o.material.name,id=nome+'~mecha';
-    if(!MATS[id]){var mt=MATS[id]=new THREE.MeshStandardMaterial({color:getMat(nome).color.clone(),map:mechaTex(),alphaTest:.42,side:THREE.DoubleSide,roughness:.82,metalness:0,vertexColors:true});mt.name=nome+'_mecha'}
+    var nome=o.material.name,pt=o.userData.pintura,id=nome+'~mecha'+(pt?o.material.uuid:'');
+    if(!MATS[id]){var mt=MATS[id]=new THREE.MeshStandardMaterial({color:(pt?o.material:getMat(nome)).color.clone(),map:mechaTex(),alphaTest:.42,side:THREE.DoubleSide,roughness:.82,metalness:0,vertexColors:true});mt.name=nome+'_mecha'}
     var r=new THREE.Mesh(x,MATS[id]);r.name=o.name+'_pelo';r.userData.mechas=true;o.add(r);
+  });
+}
+/* ---------- pintura: manchas de cor macias na própria peça, gravadas nos vértices ---------- */
+/* A cor de vértice só escurece: o material fica com o maior valor de cada canal, e cada ponto desce até a cor dele. Roda depois da sombra e multiplica a dela. */
+function lerPintura(p,warns){
+  var k='xyz'.indexOf(p.simetria===true?'x':p.simetria||'?'),L=[];
+  [].concat(p.pintura||[]).forEach(function(d,i){
+    var h=d&&typeof d==='object'?parseHex(PAL[d.cor]||d.cor):null;if(!h||!Array.isArray(d.pos)){warns.push('"'+(p.nome||p.tipo)+'": pintura '+(i+1)+' precisa de "pos":[x,y,z] e "cor":"#rrggbb".');return}
+    var r=(Array.isArray(d.raio)?d.raio:[d.raio,d.raio,d.raio]).map(function(v){return Math.max(1e-4,num(v,.05))}),q={p:arr3(d.pos,0),r:r.length>2?r:[r[0],r[0],r[0]],c:h.hex,f:clamp01(num(d.forca,1)),b:Math.max(.02,clamp01(num(d.borda,.7)))};
+    L.push(q);if(k>=0&&Math.abs(q.p[k])>1e-6){q=Object.assign({},q,{p:q.p.slice()});q.p[k]*=-1;L.push(q)}
+  });
+  return L.length?L:null;
+}
+function pintar(root){
+  root.traverse(function(o){
+    if(!o.isMesh||!o.userData.pintura)return;
+    var m=o.material,c0=m.color,g=o.geometry,P=g.attributes.position,K=g.attributes.color,n=P.count,X=[c0.r,c0.g,c0.b],F=new Float32Array(n*3),C=new Uint8Array(n*4),i,j,
+      L=o.userData.pintura.map(function(q){var c=lin(q.c),p=q.p.slice();(o.userData.esp||'').split('').forEach(function(e){p['xyz'.indexOf(e)]*=-1});return {p:p,r:q.r,b:q.b,f:q.f,c:[c.r,c.g,c.b]}});
+    L.forEach(function(q){for(j=0;j<3;j++)X[j]=Math.max(X[j],q.c[j],1e-4)});
+    for(i=0;i<n;i++){
+      var c=[c0.r,c0.g,c0.b];
+      L.forEach(function(q){var d=Math.hypot((P.getX(i)-q.p[0])/q.r[0],(P.getY(i)-q.p[1])/q.r[1],(P.getZ(i)-q.p[2])/q.r[2]);if(d>=1)return;var t=clamp01((1-d)/q.b);t=t*t*(3-2*t)*q.f;for(var j=0;j<3;j++)c[j]+=(q.c[j]-c[j])*t});
+      for(j=0;j<3;j++)C[i*4+j]=Math.round(255*c[j]/X[j]*(K?K.getX(i)/255:1));C[i*4+3]=255;
+    }
+    g.setAttribute('color',new THREE.BufferAttribute(C,4,true));
+    var id=m.name+'~pintura'+m.uuid+X.map(function(v){return Math.round(v*1e4)}).join('_');
+    if(!MATS[id]){var t=MATS[id]=m.clone();t.name=m.name;t.vertexColors=true;t.color.setRGB(X[0],X[1],X[2]);t.userData=Object.assign({},m.userData,{corLisa:m.userData.corLisa||{r:c0.r,g:c0.g,b:c0.b}})}/* o FBX vai com a cor da peça */
+    o.material=MATS[id];
   });
 }
 /* ---------- manchas: tom que varia suave pela superfície (sujeira, desbotado, desgaste), sem retalho por triângulo ---------- */
@@ -1684,6 +1712,7 @@ function buildList(list,parent,ctx,top,base){
         if(txm)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)try{textureMesh(m,txm,mf,msz,sem,modo)}catch(e){ctx.warns.push('Material "'+mk+'": textura ignorada ('+e.message+').')}});
         else if(!grupo&&mf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&!m.material.map)stainMesh(m,mf,msz,sem,modo)});
         else if(!grupo&&vf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent)tintMesh(m,vf,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)});
+        var pin=!grupo&&p.pintura&&!SEMFACE_COR[t]?lerPintura(p,i?[]:ctx.warns):null;if(pin)o.traverse(function(m){if(m.isMesh&&!m.material.transparent)m.userData.pintura=pin});
         if(pel)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)m.userData.pelo=pel});
         if(o.userData.aberta&&!i)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': a malha tem buraco, confere se alguma face ficou faltando.');
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
@@ -1809,7 +1838,7 @@ function buildSpec(spec){
   var b=new THREE.Box3().setFromObject(root);
   if(!b.isEmpty()&&Math.abs(b.min.y)>.002){root.position.y=-b.min.y;ctx.warns.push('Subi o modelo '+f2(-b.min.y)+' m pra apoiar no chão (y=0).')}
   var so=spec.sombra==null||spec.sombra===true?.8:num(spec.sombra,0);if(so>0)root.userData.trisSombra=sombrear(root,so);
-  plantarPelo(root,ctx.warns);
+  pintar(root);plantarPelo(root,ctx.warns);
   root.userData.built=true;
   return {root:root,warns:ctx.warns};
 }

@@ -127,6 +127,17 @@ console.log('pelo');
   const glb = a.m.M.toGlb(a.m.root, []), j = JSON.parse(new TextDecoder().decode(glb.slice(20, 20 + new DataView(glb.buffer).getUint32(12, true)))); is(j.materials.some(m => m.alphaMode === 'MASK' && m.doubleSided) && j.nodes.some(n => /_pelo$/.test(n.name)), 'GLB leva as mechas com recorte');
   is(!new TextDecoder('latin1').decode(a.m.M.fbxBytes([a.m.root])).includes('b_pelo'), 'FBX vai sem elas');
 }
+console.log('pintura');
+{
+  const f = (o, s = {}) => { const m = monta({ ...s, partes: [{ nome: 'b', tipo: 'massa', material: { cor: '#804020' }, bolas: [[0, 0, 0, .2]], pintura: [{ pos: [.2, 0, 0], raio: .15, cor: '#20c0ff', borda: .5 }], ...o }] }); return { m, l: malhas(m) } };
+  /* cor final do vértice mais perto do ponto, em sRGB */
+  const cor = (q, p) => { const g = q.geometry, P = g.attributes.position, K = g.attributes.color; let b = 0, d = 1e9; for (let i = 0; i < P.count; i++) { const e = Math.hypot(P.getX(i) - p[0], P.getY(i) - p[1], P.getZ(i) - p[2]); if (e < d) { d = e; b = i } } const c = q.material.color; return '#' + new T.Color(c.r * K.getX(b) / 255, c.g * K.getY(b) / 255, c.b * K.getZ(b) / 255).convertLinearToSRGB().getHexString() }, perto = (a, b) => [1, 3, 5].every(i => Math.abs(parseInt(a.substr(i, 2), 16) - parseInt(b.substr(i, 2), 16)) < 6);
+  const a = f({}).l[0]; is(perto(cor(a, [.2, 0, 0]), '#20c0ff') && perto(cor(a, [-.2, 0, 0]), '#804020'), 'pinta no lugar, com cor mais clara que a peça, e o resto fica', [cor(a, [.2, 0, 0]), cor(a, [-.2, 0, 0])]);
+  is(perto(cor(f({ simetria: 'x' }).l[0], [-.2, 0, 0]), '#20c0ff'), 'simetria pinta os dois lados');
+  const e = f({ pos: [1, 0, 0], espelhar: 'x' }).l; is(e.length === 2 && perto(cor(e[1], [-.2, 0, 0]), '#20c0ff') && perto(cor(e[1], [.2, 0, 0]), '#804020'), 'a cópia espelhada leva a pintura junto');
+  const p = f({ pelo: { comprimento: .02 } }).l.find(q => q.userData.mechas), c = cor(p, [.21, 0, 0]); is(parseInt(c.slice(5), 16) > parseInt(c.slice(1, 3), 16) * 2, 'o pelo nasce na cor da pintura', c);
+  is(/pintura 1 precisa/.test(f({ pintura: [{ raio: 1 }] }).m.w.join()), 'pintura sem lugar ou cor avisa');
+}
 console.log('guia e orçamento');
 {
   const guia = Guia.criar(Motor.criar(T));

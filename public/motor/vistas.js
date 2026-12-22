@@ -32,7 +32,7 @@ function criar(THREE){
         if(map){var q=Math.min(map.width-1,Math.max(0,Math.floor(g.attributes.uv.getX(i)*map.width)))*4,f=function(c){return Math.pow(map.data[q+c]/255,2.2)};er*=f(0);eg*=f(1);eb*=f(2)}
         var cr=1,cg=1,cb=1;/* a textura (map) é lida por pixel em tela() */
         tom(C,i*3,cr*m.color.r*k*(l+.95*(.1+.9*h))+er,cg*m.color.g*k*(l+.95*(.12+.88*h))+eg,cb*m.color.b*k*(l+.95*(.16+.84*h))+eb);
-        if(cr1){var sb=cr1.getX(i)/255;C[i*3]*=sb;C[i*3+1]*=sb;C[i*3+2]*=sb}
+        if(cr1){C[i*3]*=cr1.getX(i)/255;C[i*3+1]*=cr1.getY(i)/255;C[i*3+2]*=cr1.getZ(i)/255}
       }
       var tx=m.map&&m.map.image&&m.map.image.data&&g.attributes.uv?{w:m.map.image.width,h:m.map.image.height,d:m.map.image.data,uv:g.attributes.uv.array,rep:m.map.wrapS===THREE.RepeatWrapping,corte:m.alphaTest>0?m.alphaTest*255:0}:null;
       if(tx&&tx.rep)tx.mip=menores(m.map.image);
@@ -80,7 +80,7 @@ function criar(THREE){
             l=1/(Math.hypot(nx,ny,nz)||1);nx*=l;ny*=l;nz*=l;
             var asp=RV.r,met=RV.m;if(RV.b){am=amostra(RV.b,nv,tu,tv);asp*=am.d[am.i+1]/255;met*=am.d[am.i+2]/255}
             var nl=Math.max(0,nx*d1.x+ny*d1.y+nz*d1.z),kl=1.1*nl+.35*Math.max(0,nx*d2.x+ny*d2.y+nz*d2.z),he=ny*.5+.5,kk=1-.5*met,al=RV.al,em=RV.em;
-            tom(cl,0,al[0]*kk*(kl+.95*(.1+.9*he))+em[0],al[1]*kk*(kl+.95*(.12+.88*he))+em[1],al[2]*kk*(kl+.95*(.16+.84*he))+em[2]);luz=cl;if(RV.so){var so=(u*RV.so[a*4]+v*RV.so[b*4]+s*RV.so[c*4])/255;cl[0]*=so;cl[1]*=so;cl[2]*=so}
+            tom(cl,0,al[0]*kk*(kl+.95*(.1+.9*he))+em[0],al[1]*kk*(kl+.95*(.12+.88*he))+em[1],al[2]*kk*(kl+.95*(.16+.84*he))+em[2]);luz=cl;if(RV.so)for(var sh=0;sh<3;sh++)cl[sh]*=(u*RV.so[a*4+sh]+v*RV.so[b*4+sh]+s*RV.so[c*4+sh])/255;
             var ex=vd?vd.x:olho.x-(u*P[a*3]+v*P[b*3]+s*P[c*3]),ey=vd?vd.y:olho.y-(u*P[a*3+1]+v*P[b*3+1]+s*P[c*3+1]),ez=vd?vd.z:olho.z-(u*P[a*3+2]+v*P[b*3+2]+s*P[c*3+2]);l=1/(Math.hypot(ex,ey,ez)||1);
             var hx=ex*l+d1.x,hy=ey*l+d1.y,hz=ez*l+d1.z;l=1/(Math.hypot(hx,hy,hz)||1);var pw=Math.min(300,2/Math.max(.006,asp*asp*asp*asp));
             bri=nl*Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)*l),pw)*Math.min(1.2,(pw+8)/60)*(.12+.88*met);
