@@ -1458,7 +1458,7 @@ function lerHumano(){
 }
 var HUM_FORMAS='olhos olhos_altura olhos_canto nariz_largura nariz_altura nariz_fundo nariz_ponta boca labio_cima labio_baixo boca_canto queixo_largura queixo_altura maxilar bochecha orelha sobrancelha ombros cintura pescoco maos pes'.split(' '),
   /* graus de cada junta, do indicador ao mínimo, e o polegar por último */
-  HUM_DEDOS={aberta:[[2,3,2],[0,2,2],[0,3,2],[2,4,3],[0,0,0]],relaxada:[[12,18,10],[17,22,12],[21,25,14],[25,27,16],[8,10,8]],segurando:[[50,64,40],[52,66,42],[54,68,42],[56,68,42],[12,18,28]],punho:[[68,88,52],[72,90,54],[74,90,54],[74,88,52],[36,34,44]],apontando:[[2,4,2],[70,88,52],[74,90,54],[74,88,52],[34,34,44]]},
+  HUM_DEDOS={aberta:[[2,3,2],[0,2,2],[0,3,2],[2,4,3],[0,0,0]],relaxada:[[12,18,10],[17,22,12],[21,25,14],[25,27,16],[8,10,8]],segurando:[[50,64,40],[52,66,42],[54,68,42],[56,68,42],[35,15,45]],punho:[[68,88,52],[72,90,54],[74,90,54],[74,88,52],[36,34,44]],varinha:[[8,12,8],[48,66,40],[60,80,52],[70,84,56],[33,4,4]],apontando:[[2,4,2],[70,88,52],[74,90,54],[74,88,52],[34,34,44]]},
   HUM_POSES={
     parado:function(){return {}},
     a:function(){return {_be:[[.78,-.62,0],[.78,-.62,.06]],_bd:[[-.78,-.62,0],[-.78,-.62,.06]],dedos_e:'aberta',dedos_d:'aberta'}},
@@ -1588,13 +1588,15 @@ function montaHumano(H,p,quem){
     var s=l==='e'?1:-1,u=no['wrist_'+l],de=dir('wrist_'+l,'finger3-1_'+l),at=dir('finger5-1_'+l,'finger2-1_'+l);at.addScaledVector(de,-at.dot(de)).normalize();
     var ze=de.clone().cross(at),pal=ze.y<0?1:-1,n=ze.clone().multiplyScalar(pal),tipo=ps['dedos_'+l]!=null?String(ps['dedos_'+l]):ps['eixo_'+l]?'segurando':'relaxada',G=HUM_DEDOS[tipo];
     if(!G){avisos.push(quem+': "dedos_'+l+'" é '+Object.keys(HUM_DEDOS).join(', ')+'.');G=HUM_DEDOS.relaxada}
-    var ex=at.clone().multiplyScalar(Math.sign(de.clone().cross(n).dot(at))||1),t0=dir('finger1-1_'+l,'finger1-2_'+l),ep=t0.clone().cross(n.clone().multiplyScalar(.8).addScaledVector(at,-.6)).normalize(),D={},soma=new V3(),q=0;
+    var ex=at.clone().multiplyScalar(Math.sign(de.clone().cross(n).dot(at))||1),t0=dir('finger1-1_'+l,'finger1-2_'+l),seg=tipo==='segurando',/* segurando, o dedão dobra atravessado, por cima do cabo; nos outros, na direção da palma */ep=t0.clone().cross(n.clone().multiplyScalar(seg?-.17:.8).addScaledVector(at,seg?-.98:-.6)).normalize(),vr=tipo==='varinha',D={},soma=new V3(),q=0,na=function(a,b,c){return de.clone().multiplyScalar(a).addScaledVector(at,b).addScaledVector(n,c)};
+    if(vr)ep=rt[no['finger1-3_'+l]].clone().sub(rh[no['finger1-1_'+l]]).cross(na(.84,-.04,.53)).normalize();/* o dedão deita por cima do cabo */
     for(var f=1;f<=5;f++){var ac=0,pf=null,ant=null;for(var j=1;j<=3;j++){
       var b=no['finger'+f+'-'+j+'_'+l],g=G[f===1?4:f-2][j-1];ac+=g;var r=new Q().setFromAxisAngle(f===1?ep:ex,ac*Math.PI/180);D[b]=r;
       var h=j===1?rh[b].clone().sub(rh[u]):pf.clone().add(rh[b].clone().sub(rh[ant[0]]).applyQuaternion(ant[1]));pf=h;ant=[b,r];if(f>1){soma.add(h);q++;if(j===3){soma.add(h.clone().add(rt[b].clone().sub(rh[b]).applyQuaternion(r)));q++}}
     }}
     var fecha=tipo==='segurando'||tipo==='punho',pega=fecha?soma.divideScalar(q):rh[no['finger3-1_'+l]].clone().sub(rh[u]).multiplyScalar(.62).addScaledVector(n,.012*A);
-    M[l]={s:s,de:de,at:at,pal:pal,D:D,pega:pega,fecha:fecha};
+    if(vr)pega=na(.0647*A,.0059*A,.0218*A);
+    M[l]={s:s,de:de,at:at,pal:pal,D:D,pega:pega,fecha:fecha,cabo:vr?na(135,55,14).normalize():null};
   });
   /* dois ossos até um ponto, com o cotovelo ou joelho puxado pro lado de "dica" */
   function alcanca(a,alvo,L1,L2,dica){
@@ -1644,6 +1646,9 @@ function montaHumano(H,p,quem){
       if(ex){y=ex.clone().normalize();lim(y,.8);y.addScaledVector(hd,-y.dot(hd)).normalize()}
       else{z=(pa||new V3(-m.s,0,-.25)).clone().normalize();if(pa)lim(z,.85);z.addScaledVector(hd,-z.dot(hd));if(z.length()<.1)z.set(0,-1,0).addScaledVector(hd,hd.y);z.normalize().multiplyScalar(m.pal);y=z.clone().cross(hd)}
       var A0=new THREE.Matrix4().makeBasis(m.de,m.at,m.de.clone().cross(m.at)),A1=new THREE.Matrix4().makeBasis(hd,y,hd.clone().cross(y));q.setFromRotationMatrix(A1.multiply(A0.transpose()));
+      if(ex&&m.cabo){/* varinha: o cabo corre quase no sentido dos dedos, e a mão gira em volta dele até o pulso ficar o mais reto possível, com o indicador por cima */
+        var E=ex.clone().normalize(),p=f.clone().addScaledVector(new V3(0,1,0),-.3);p.addScaledVector(E,-p.dot(E)).normalize();var e2=m.de.clone().addScaledVector(m.cabo,-m.de.dot(m.cabo)).normalize();
+        q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(E,p,E.clone().cross(p)).multiply(new THREE.Matrix4().makeBasis(m.cabo,e2,m.cabo.clone().cross(e2)).transpose()))}
       if(alvo)pulso=alvo.clone().sub(m.pega.clone().applyQuaternion(q));
     }
     if(alvo&&r.falta>.015)avisos.push(quem+': o braço não alcança "mao_'+l+'" por '+f2(r.falta)+' m.');
