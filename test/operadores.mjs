@@ -95,6 +95,38 @@ console.log('casos que já deram errado');
   const ex = { partes: [{ nome: 'e', tipo: 'extrusao', plano: { origem: [.4, 0, 0], normal: [0, 1, 0], u: [1, 0, 0] }, forma: { tipo: 'retangulo', w: .1, h: .1 }, altura: .2, distribuir: { em: 'curva', pontos: [[0, 0, 0], [1, 0, 1]], n: 4, orientar: 'frente' } }] }, ex2 = structuredClone(ex); Motor.criar(T).centrarExtrusoes(ex2); is(perto(medida(caixa(ex)), medida(caixa(ex2))), 'abrir na página não muda peça desenhada e distribuída');
   const pt = Motor.criar(T).applyPatch({ partes: [{ nome: 'a', tipo: 'caixa' }] }, { orcamento_triangulos: 14000, manchas: { forca: .3 } }); is(pt.n === 2 && pt.spec.orcamento_triangulos === 14000 && pt.spec.manchas.forca === .3, 'correção muda orçamento e manchas da raiz', pt);
 }
+console.log('massa: corpo e rosto');
+{
+  const perto = (a, b, e) => a.every((v, i) => Math.abs(v - b[i]) < e);
+  const massa = p => { const m = monta({ partes: [{ nome: 'm', tipo: 'massa', ...p }] }), g = malhas(m)[0].geometry; g.computeBoundingBox(); return { g, b: g.boundingBox, w: m.w, n: g.index.count / 3 } };
+  const abertas = g => { const I = g.index.array, m = new Map(); for (let i = 0; i < I.length; i += 3) for (let k = 0; k < 3; k++) { const u = I[i + k], v = I[i + (k + 1) % 3], c = u < v ? u + '_' + v : v + '_' + u; m.set(c, (m.get(c) || 0) + (u < v ? 1 : -1)) } return [...m.values()].filter(v => v).length };
+  const e = massa({ bolas: [{ pos: [0, 0, 0], raio: [.3, .1, .2], rot: [0, 0, 90] }], detalhe: 2 }).b; is(perto(e.max.toArray(), [.1, .3, .2], .006), 'bola achatada sai na medida e no giro', e.max);
+  const s = massa({ simetria: 'x', bolas: [[0, 0, 0, .2], { pos: [.2, .1, 0], raio: [.12, .05, .08], rot: [10, 20, 30] }], tubos: [[[.1, 0, 0, .05], [.3, -.2, .1, .04], [.3, -.5, 0, .02]]] }); is(Math.abs(s.b.max.x + s.b.min.x) < .004 && s.b.max.x > .3 && !abertas(s.g), 'simetria dá os dois lados iguais, malha fechada', s.b);
+  is(massa({ simetria: 'x', bolas: [[0, 0, 0, .2]], detalhe: 1 }).n === massa({ bolas: [[0, 0, 0, .2]], detalhe: 1 }).n, 'forma no meio não dobra');
+  const vao = f => { const r = new T.Raycaster(new T.Vector3(0, 1, 0), new T.Vector3(0, -1, 0)), o = malhas(monta({ partes: [{ nome: 'm', tipo: 'massa', fusao: .2, detalhe: 4, bolas: [[-.12, 0, 0, .15], { pos: [.12, 0, 0], raio: .15, fusao: f }] }] }))[0]; o.parent.position.set(0, 0, 0); o.parent.updateMatrixWorld(true); return r.intersectObject(o)[0].point.y }; is(vao(.01) < vao(.2) - .03, 'fusao da forma marca o vão que a da peça derretia', [vao(.01), vao(.2)]);
+  const cone = massa({ detalhe: 4, fusao: 0, tubos: [[[0, 0, 0, .2], [0, .4, 0, .12], [0, .8, 0, .05]]] }), P = cone.g.attributes.position, N = cone.g.attributes.normal; let anel = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) > .1 && P.getY(i) < .7 && (N.getY(i) < .1 || N.getY(i) > .32)) anel++; is(!anel, 'tubo curvo que afina não faz anel', anel);
+  const corpo = f => massa({ bolas: [[0, 0, 0, .4]], tubos: f ? [[[0, .3, 0, .004], [0, .6, 0, .004]]] : [] }).b.max.x; is(Math.abs(corpo(1) - corpo(0)) < .002, 'forma fina engrossa sozinha, sem inchar o corpo', [corpo(1), corpo(0)]);
+  const rosto = d => massa({ fusao: .02, detalhe: 2, bolas: [[0, 0, 0, .3]], tubos: [{ pontos: [[-.08, 0, .29, .006], [0, .04, .305, .006], [.08, 0, .29, .006]], fusao: .004, detalhe: d }], subtrair: { tubos: [{ pontos: [[-.1, -.1, .27, .005], [.1, -.1, .27, .005]], fusao: .003, detalhe: d }] } }), liso = rosto(1), fino = rosto(8);
+  is(!abertas(fino.g) && fino.w.every(w => !/mais fina/.test(w)) && liso.w.some(w => /mais fina/.test(w)), 'detalhe da forma dá conta do fino e a malha segue fechada', [abertas(fino.g), fino.w]);
+  const longe = g => { const p = g.attributes.position; let n = 0; for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) n++; return n }; is(Math.abs(longe(fino.g) / longe(liso.g) - 1) < .03 && fino.n > liso.n * 1.5, 'e só gasta triângulo em volta dela', [longe(liso.g), longe(fino.g), liso.n, fino.n]);
+  is(/simetria/.test(monta({ partes: [{ nome: 'm', tipo: 'massa', simetria: 'q', bolas: [[0, 0, 0, .1]] }] }).w.join()), 'simetria errada avisa');
+}
+console.log('pelo');
+{
+  const veste = (pelo, o = {}) => { const m = monta({ partes: [{ nome: 'b', tipo: 'massa', material: { cor: '#8d6242' }, bolas: [[0, 0, 0, .2]], pelo, ...o }] }), l = malhas(m); return { m, pele: l.filter(q => !q.userData.mechas), mechas: l.filter(q => q.userData.mechas) } };
+  const a = veste({ de: [0, 0, .2], comprimento: [.01, .04], evitar: [[0, .2, 0, .06]] }), g = a.mechas[0].geometry, P = g.attributes.position, U = g.attributes.uv;
+  const fios = []; for (let i = 0; i < P.count;) { let j = i + 2; while (j < P.count && U.getY(j) > 0) j++; const bico = j - i === 3; const p = k => new T.Vector3((P.getX(k) + P.getX(k + 1)) / 2, (P.getY(k) + P.getY(k + 1)) / 2, (P.getZ(k) + P.getZ(k + 1)) / 2); fios.push([p(i), bico ? new T.Vector3().fromBufferAttribute(P, j - 1) : p(j - 2)]); i = j }
+  is(a.mechas.length === 1 && a.pele[0].material.map && fios.length > 500, 'uma malha só de mechas, e a pele leva textura', fios.length);
+  const z = fios.filter(f => Math.abs(f[0].z) < .12); is(z.filter(f => f[1].z < f[0].z).length > z.length * .97, 'o pelo corre pra longe do "de"');
+  is(fios.every(f => Math.abs(f[0].length() - .2) < .006 && f[1].length() > .198), 'raiz na pele e ponta pra fora');
+  const pra = q => { const g = q.geometry, p = g.attributes.position, m = g.attributes.normal, I = g.index.array; let ok = 0; for (let i = 0; i < I.length; i += 3) { const v = [0, 1, 2].map(k => new T.Vector3().fromBufferAttribute(p, I[i + k])); if (v[1].sub(v[0]).cross(v[2].sub(v[0])).dot(new T.Vector3().fromBufferAttribute(m, I[i])) > 0) ok++ } return ok / (I.length / 3) }; is(pra(a.mechas[0]) > .99 && veste(true, { pos: [1, 0, 0], espelhar: 'x' }).mechas.every(q => pra(q) > .99), 'mecha com a frente pra fora, na cópia também', pra(a.mechas[0]));
+  const comp = l => l.reduce((s, f) => s + f[0].distanceTo(f[1]), 0) / l.length; is(comp(fios.filter(f => f[0].z < -.1)) > 2 * comp(fios.filter(f => f[0].z > .12)), 'curto perto, comprido longe');
+  is(!fios.some(f => f[0].distanceTo(new T.Vector3(0, .2, 0)) < .055), '"evitar" deixa sem pelo');
+  const e = veste({ sentido: [1, 0, 0] }, { pos: [1, 0, 0], espelhar: 'x' }), dx = e.mechas.map(q => { const p = q.geometry.attributes.position, u = q.geometry.attributes.uv; let s = 0; for (let i = 0; i < p.count; i++) s += p.getX(i) * (u.getY(i) > .9 ? 1 : u.getY(i) === 0 ? -1 : 0); return s }); is(e.mechas.length === 2 && dx[0] > 0 && dx[1] < 0, 'a cópia espelhada penteia pro lado certo', dx);
+  is(veste({ comprimento: .004 }).m.w.some(w => /mechas, pus/.test(w)), 'pelo demais para no teto e avisa');
+  const glb = a.m.M.toGlb(a.m.root, []), j = JSON.parse(new TextDecoder().decode(glb.slice(20, 20 + new DataView(glb.buffer).getUint32(12, true)))); is(j.materials.some(m => m.alphaMode === 'MASK' && m.doubleSided) && j.nodes.some(n => /_pelo$/.test(n.name)), 'GLB leva as mechas com recorte');
+  is(!new TextDecoder('latin1').decode(a.m.M.fbxBytes([a.m.root])).includes('b_pelo'), 'FBX vai sem elas');
+}
 console.log('guia e orçamento');
 {
   const guia = Guia.criar(Motor.criar(T));

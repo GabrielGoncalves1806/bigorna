@@ -200,32 +200,66 @@ function organicBlobGeo(rx,ry,rz,seed,lados,facetado){
   g.dispose();var o=new THREE.BufferGeometry();
   o.setAttribute('position',new THREE.Float32BufferAttribute(V,3));o.setIndex(I);o.computeVertexNormals();return o;
 }
-/* Peça "massa": união suave (smooth-min) de bolas e tubos afunilados, extraída por surface nets numa grade.
-   Malha indexada e fechada, normais pelo gradiente do campo. Cache por parâmetros (applySpec refaz tudo a cada edição). */
-var MASSA_ALVO=2000,MASSA_EIXO=96,massaCache={},massaKeys=[];
+/* Peça "massa": união suave (smooth-min) de bolas (redondas ou achatadas) e tubos afunilados (retos ou curvos), extraída por surface nets numa grade.
+   Cada forma pode ter a sua "fusao" (músculo derrete no corpo, dobra e pálpebra ficam marcadas) e o seu "detalhe" (malha mais fina só em volta dela). Malha indexada e fechada, normais pelo gradiente do campo.
+   Cache por parâmetros (applySpec refaz tudo a cada edição). */
+var MASSA_ALVO=2000,MASSA_EIXO=96,MASSA_DETALHE=12,MASSA_NOS=6e6,MASSA_FORMAS=96,massaCache={},massaKeys=[];
+/* Devolve formas {k: fusão ou null, lados: [[pedaço,...], ...]}: um lado, ou dois quando a simetria espelha.
+   Pedaço: {a,b} = cápsula de [x,y,z,raio] a [x,y,z,raio]; {c,r,m} = elipsoide com centro, raios e giro (linhas da matriz inversa). */
 function massaForms(p){
+  var sim=p.simetria==null||p.simetria===false?-1:'xyz'.indexOf(p.simetria===true?'x':String(p.simetria)||'?');
+  if(p.simetria!=null&&p.simetria!==false&&sim<0)throw new Error('"simetria" da massa tem que ser "x", "y" ou "z"');
+  function nums(a,n,nm,oque){
+    if(!Array.isArray(a)||a.length<n)throw new Error(nm+' precisa ter '+oque);
+    var q=a.slice(0,n).map(Number);if(!q.every(isFinite))throw new Error(nm+' tem valor que não é número');return q;
+  }
+  function pt(a,nm){var q=nums(a,4,nm,'[x,y,z,raio]');if(!(q[3]>0))throw new Error(nm+' precisa de raio maior que zero');return q}
+  function forma(o,pedacos){
+    var k=o&&!Array.isArray(o)&&o.fusao!=null?Math.max(0,num(o.fusao,0)):null,F={k:k,fino:o&&!Array.isArray(o)?Math.max(1,Math.min(8,num(o.detalhe,1))):1,lados:[pedacos]};
+    if(sim>=0){
+      var vira=function(v){v=v.slice();v[sim]=-v[sim];return v},
+        outro=pedacos.map(function(f){return f.m?{c:vira(f.c),r:f.r,m:f.m.map(function(l,i){return l.map(function(v,j){return (i===sim)!==(j===sim)?-v:v})})}:{a:vira(f.a),b:vira(f.b),cone:f.cone}}),
+        igual=pedacos.every(function(f,i){var g=outro[i],A=f.m?f.c.concat(f.m[0],f.m[1],f.m[2]):f.a.concat(f.b),B=f.m?g.c.concat(g.m[0],g.m[1],g.m[2]):g.a.concat(g.b);return A.every(function(v,j){return Math.abs(v-B[j])<1e-6})});
+      if(!igual)F.lados.push(outro);/* forma no meio do corpo não dobra */
+    }
+    return F;
+  }
   function lista(src,rotulo){
     var F=[],bo=src&&src.bolas,tu=src&&src.tubos;
     if(bo!=null&&!Array.isArray(bo))throw new Error(rotulo+'"bolas" precisa ser uma lista de [x,y,z,raio]');
     if(tu!=null&&!Array.isArray(tu))throw new Error(rotulo+'"tubos" precisa ser uma lista de [[x,y,z,raio],[x,y,z,raio]]');
-    function pt(a,nm){
-      if(!Array.isArray(a)||a.length<4)throw new Error(nm+' precisa ter [x,y,z,raio]');
-      var q=[0,1,2,3].map(function(i){return Number(a[i])});
-      if(!q.every(isFinite))throw new Error(nm+' tem valor que não é número');
-      if(!(q[3]>0))throw new Error(nm+' precisa de raio maior que zero');
-      return q;
-    }
-    (bo||[]).forEach(function(b,i){var q=pt(b,rotulo+'bola '+(i+1));F.push({a:q,b:q})});
-    (tu||[]).forEach(function(t,i){if(!Array.isArray(t)||t.length<2)throw new Error(rotulo+'tubo '+(i+1)+' precisa de dois pontos [x,y,z,raio]');F.push({a:pt(t[0],rotulo+'tubo '+(i+1)+' ponto 1'),b:pt(t[1],rotulo+'tubo '+(i+1)+' ponto 2')})});
+    (bo||[]).forEach(function(b,i){
+      var nm=rotulo+'bola '+(i+1),q;
+      if(!b||typeof b!=='object'||Array.isArray(b)){q=pt(b,nm);F.push(forma(b,[{a:q,b:q}]));return}
+      var c=nums(b.pos||[0,0,0],3,nm,'"pos":[x,y,z]');
+      if(!Array.isArray(b.raio)){q=pt(c.concat(b.raio),nm);F.push(forma(b,[{a:q,b:q}]));return}
+      var r=nums(b.raio,3,nm,'"raio":[rx,ry,rz]');if(!r.every(function(v){return v>0}))throw new Error(nm+' precisa de raio maior que zero');
+      var t=arr3(b.rot,0),e=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rad(t[0]),rad(t[1]),rad(t[2]))).elements;
+      F.push(forma(b,[{c:c,r:r,m:[[e[0],e[1],e[2]],[e[4],e[5],e[6]],[e[8],e[9],e[10]]]}]));
+    });
+    (tu||[]).forEach(function(t,i){
+      var nm=rotulo+'tubo '+(i+1),l=t&&!Array.isArray(t)?t.pontos:t;
+      if(!Array.isArray(l)||l.length<2)throw new Error(nm+' precisa de dois pontos [x,y,z,raio] ou mais');
+      if(l.length>16)throw new Error(nm+' tem pontos demais (máx. 16)');
+      var P=l.map(function(a,j){return pt(a,nm+' ponto '+(j+1))}),R=[];
+      if(P.length>2){/* curva suave pelos pontos, com o raio indo junto */
+        var cv=new THREE.CatmullRomCurve3(P.map(function(q){return new THREE.Vector3(q[0],q[1],q[2])}),false,'centripetal'),n=(P.length-1)*8,Q=[],dr=P.map(function(q,j){if(!j||j===P.length-1)return 0;var a=q[3]-P[j-1][3],b=P[j+1][3]-q[3];return a*b>0?2*a*b/(a+b):0});
+        dr[0]=P[1][3]-P[0][3];dr[P.length-1]=P[P.length-1][3]-P[P.length-2][3];/* o raio nunca passa do que foi pedido nos pontos */
+        for(var j=0;j<=n;j++){var u=j/8,a=Math.min(P.length-2,Math.floor(u)),f=u-a,g=1-f,v=cv.getPoint(j/n);Q.push([v.x,v.y,v.z,P[a][3]*g*g*(1+2*f)+dr[a]*f*g*g+P[a+1][3]*f*f*(3-2*f)-dr[a+1]*f*f*g])}
+        P=Q;
+      }
+      for(var s=1;s<P.length;s++)R.push(l.length>2?{a:P[s-1],b:P[s],cone:1}:{a:P[s-1],b:P[s]});
+      F.push(forma(t,R));
+    });
     return F;
   }
   var F=lista(p,''),S=p.subtrair?lista(p.subtrair,'subtrair: '):[];
   if(!F.length)throw new Error('"massa" precisa de "bolas" e/ou "tubos"');
-  if(F.length+S.length>64)throw new Error('formas demais na massa (máx. 64, contando as de subtrair)');
+  if(F.length+S.length>MASSA_FORMAS)throw new Error('formas demais na massa (máx. '+MASSA_FORMAS+', contando as de subtrair)');
   F.sub=S;return F;
 }
 function massaGeo(p){
-  var fu=Math.max(0,num(p.fusao,.05)),de=Math.max(.25,Math.min(3,num(p.detalhe,1))),F=massaForms(p);
+  var fu=Math.max(0,num(p.fusao,.05)),de=Math.max(.25,Math.min(MASSA_DETALHE,num(p.detalhe,1))),F=massaForms(p);
   var key=JSON.stringify([F,F.sub,fu,de]),hit=massaCache[key];
   if(!hit){
     hit=massaBuild(F,fu,de);massaCache[key]=hit;massaKeys.push(key);
@@ -235,48 +269,153 @@ function massaGeo(p){
   g.setAttribute('position',new THREE.Float32BufferAttribute(hit.P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(hit.N,3));g.setIndex(new THREE.BufferAttribute(hit.I,1));
   g.userData.aviso=hit.aviso;return g;
 }
+function massaDist(f,x,y,z){
+  if(f.m){
+    var c=f.c,r=f.r,m=f.m,px=x-c[0],py=y-c[1],pz=z-c[2],
+      u=(m[0][0]*px+m[0][1]*py+m[0][2]*pz)/r[0],v=(m[1][0]*px+m[1][1]*py+m[1][2]*pz)/r[1],w=(m[2][0]*px+m[2][1]*py+m[2][2]*pz)/r[2],
+      k0=Math.sqrt(u*u+v*v+w*w),k1=Math.sqrt(u*u/(r[0]*r[0])+v*v/(r[1]*r[1])+w*w/(r[2]*r[2]));
+    return k1<1e-9?-Math.min(r[0],r[1],r[2]):k0*(k0-1)/k1;
+  }
+  var A=f.a,B=f.b,dx=B[0]-A[0],dy=B[1]-A[1],dz=B[2]-A[2],l2=dx*dx+dy*dy+dz*dz,t=0;
+  if(f.cone&&l2>1e-12){/* cone tangente às duas pontas: na cápsula simples cada emenda da curva vira um anel */
+    var rr=A[3]-B[3],a2=l2-rr*rr,ax=x-A[0],ay=y-A[1],az=z-A[2],h=ax*dx+ay*dy+az*dz,q=h-l2;
+    if(a2<=0)return Math.min(Math.sqrt(ax*ax+ay*ay+az*az)-A[3],Math.hypot(x-B[0],y-B[1],z-B[2])-B[3]);
+    var x2=Math.max(0,(ax*ax+ay*ay+az*az)*l2-h*h)*l2,y2=h*h*l2,z2=q*q*l2,k=(rr<0?-1:1)*rr*rr*x2;
+    if((q<0?-1:1)*a2*z2>k)return Math.sqrt(x2+z2)/l2-B[3];
+    if((h<0?-1:1)*a2*y2<k)return Math.sqrt(x2+y2)/l2-A[3];
+    return (Math.sqrt(x2*a2/l2)+h*rr)/l2-A[3];
+  }
+  if(l2>1e-12){t=((x-A[0])*dx+(y-A[1])*dy+(z-A[2])*dz)/l2;t=t<0?0:t>1?1:t}
+  var ex=x-A[0]-dx*t,ey=y-A[1]-dy*t,ez=z-A[2]-dz*t;
+  return Math.sqrt(ex*ex+ey*ey+ez*ez)-(A[3]+(B[3]-A[3])*t);
+}
 function massaBuild(F,fu,de){
-  var nF=F.length,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],rmin=1e9,area=0,i,j,k,a;
-  for(i=0;i<nF;i++){
-    var A=F[i].a,B=F[i].b,L=Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2]),rm=Math.max(A[3],B[3]);
-    for(j=0;j<3;j++){lo[j]=Math.min(lo[j],A[j]-A[3],B[j]-B[3]);hi[j]=Math.max(hi[j],A[j]+A[3],B[j]+B[3])}
-    rmin=Math.min(rmin,A[3],B[3]);area+=4*Math.PI*rm*rm+2*Math.PI*rm*L;
+  var lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],area=0,kmax=fu;
+  /* caixa e menor raio de cada forma: a grade só pergunta às formas que estão perto */
+  F.concat(F.sub).forEach(function(f,i){
+    if(f.k==null)f.k=fu;kmax=Math.max(kmax,f.k);f.min=1e9;
+    f.lados.forEach(function(l){
+      l.forEach(function(q){
+        var j,e,L=0,rm,a=[0,0,0],b=[0,0,0];
+        if(q.m){for(j=0;j<3;j++){e=Math.hypot(q.m[0][j]*q.r[0],q.m[1][j]*q.r[1],q.m[2][j]*q.r[2]);a[j]=q.c[j]-e;b[j]=q.c[j]+e}
+          f.min=Math.min(f.min,q.r[0],q.r[1],q.r[2]);rm=Math.sqrt((q.r[0]*q.r[1]+q.r[1]*q.r[2]+q.r[0]*q.r[2])/3)}
+        else{for(j=0;j<3;j++){a[j]=Math.min(q.a[j]-q.a[3],q.b[j]-q.b[3]);b[j]=Math.max(q.a[j]+q.a[3],q.b[j]+q.b[3])}
+          f.min=Math.min(f.min,q.a[3],q.b[3]);rm=Math.max(q.a[3],q.b[3]);L=Math.hypot(q.a[0]-q.b[0],q.a[1]-q.b[1],q.a[2]-q.b[2])}
+        q.cx=[a,b];
+        if(i<F.length){area+=(l.length>1?0:4*Math.PI*rm*rm)+2*Math.PI*rm*L;for(j=0;j<3;j++){lo[j]=Math.min(lo[j],a[j]);hi[j]=Math.max(hi[j],b[j])}}
+      });
+    });
+  });
+  var D=[0,1,2].map(function(j){return hi[j]-lo[j]+2*kmax}),alvo=MASSA_ALVO*de,
+    hmin=Math.max(Math.max(D[0],D[1],D[2])/(MASSA_EIXO*Math.max(1,Math.sqrt(de))),Math.cbrt(D[0]*D[1]*D[2]/MASSA_NOS),1e-4),
+    h=Math.max(Math.sqrt(1.2*area/alvo),hmin),res=massaMesh(F,lo,hi,h,kmax);
+  for(var v=0;v<3;v++){
+    var tris=res.I.length/3,h2=Math.max(h*Math.sqrt(tris/alvo),hmin);
+    if(!tris||tris<=alvo*1.35&&tris>=alvo*.7||Math.abs(h2-h)<=h*.03)break;
+    h=h2;res=massaMesh(F,lo,hi,h,kmax);
   }
-  function sdf(f,x,y,z){
-    var A=f.a,B=f.b,dx=B[0]-A[0],dy=B[1]-A[1],dz=B[2]-A[2],l2=dx*dx+dy*dy+dz*dz,t=0;
-    if(l2>1e-12){t=((x-A[0])*dx+(y-A[1])*dy+(z-A[2])*dz)/l2;t=t<0?0:t>1?1:t}
-    var ex=x-A[0]-dx*t,ey=y-A[1]-dy*t,ez=z-A[2]-dz*t;
-    return Math.sqrt(ex*ex+ey*ey+ez*ez)-(A[3]+(B[3]-A[3])*t);
+  return F.concat(F.sub).some(function(f){return f.fino>1})?massaMesh(F,lo,hi,h,kmax,true):res;
+}
+/* detalhe da forma vira quantas vezes a célula se parte: 1, 2, 4 ou 8 */
+function massaPassos(d){return Math.pow(2,Math.round(Math.log(d)/Math.LN2))}
+function massaMesh(F,lo,hi,h,kmax,refina){
+  var i,fina=1e9,engorda=0;
+  /* forma mais fina que a grade engrossa sozinha, sem inchar o resto do corpo */
+  F.forEach(function(f){f.mais=Math.max(0,h*.62/(refina?massaPassos(f.fino):1)-f.min);if(f.mais>0){fina=Math.min(fina,f.min);engorda=Math.max(engorda,f.mais)}});
+  F.sub.forEach(function(f){f.mais=0});
+  var pad=2*h+kmax*.5+engorda;
+  var o=[lo[0]-pad,lo[1]-pad,lo[2]-pad],n=[0,1,2].map(function(a){return Math.max(4,Math.ceil((hi[a]+pad-o[a])/h)+1)});
+  var nx=n[0],ny=n[1],nz=n[2],sy=nx,sz=nx*ny,val=new Float32Array(nx*ny*nz),x,y,z;
+  /* blocos de 8 nós: pedaço cuja caixa está longe não muda a superfície ali */
+  var BL=8,bx=Math.ceil(nx/BL),by=Math.ceil(ny/BL),bz=Math.ceil(nz/BL),perto=kmax+3*h+engorda,blocos=new Array(bx*by*bz);
+  function filtra(L,a,b){
+    var R=[];
+    L.forEach(function(f){
+      var l=[],raio=perto+f.k;
+      f.lados.forEach(function(P){P=P.filter(function(q){for(var s=0,j=0;j<3;j++){var d=Math.max(0,q.cx[0][j]-b[j],a[j]-q.cx[1][j]);s+=d*d}return s<=raio*raio});if(P.length)l.push(P)});
+      if(l.length)R.push({k:f.k,de:f,lados:l});
+    });
+    return R;
   }
-  function field(x,y,z){
-    var d=1e9,q,s,h;
-    for(q=0;q<nF;q++){
-      s=sdf(F[q],x,y,z);
-      if(q===0||fu<=0)d=q===0?s:Math.min(d,s);
-      else{h=Math.max(fu-Math.abs(d-s),0)/fu;d=Math.min(d,s)-h*h*fu*.25}
+  for(z=0;z<bz;z++)for(y=0;y<by;y++)for(x=0;x<bx;x++){
+    var a=[o[0]+x*BL*h,o[1]+y*BL*h,o[2]+z*BL*h],b=a.map(function(v){return v+BL*h}),l=filtra(F,a,b);
+    blocos[x+y*bx+z*bx*by]=l.length?{f:l,s:filtra(F.sub,a,b)}:null;
+  }
+  function valor(f,x,y,z){
+    var r=1e9,L=f.lados;
+    for(var q=0;q<L.length;q++){
+      var s=1e9,P=L[q];for(var j=0;j<P.length;j++){var d=massaDist(P[j],x,y,z);if(d<s)s=d}
+      if(q===0||f.k<=0)r=Math.min(r,s);else{var g=Math.max(f.k-Math.abs(r-s),0)/f.k;r=Math.min(r,s)-g*g*f.k*.25}/* o par se junta antes: os dois lados saem iguais */
     }
-    /* subtrair: o negativo da forma vira parede da cavidade; fusao arredonda a boca do corte */
-    var S=F.sub||[];
-    for(q=0;q<S.length;q++){
-      s=-sdf(S[q],x,y,z);
-      if(fu<=0)d=Math.max(d,s);
-      else{h=Math.max(fu-Math.abs(d-s),0)/fu;d=Math.max(d,s)+h*h*fu*.25}
-    }
+    return r-f.de.mais;
+  }
+  function campo(B,x,y,z){
+    if(!B)return 1e9;
+    var d=1e9,q,s,g,k,L=B.f;
+    for(q=0;q<L.length;q++){s=valor(L[q],x,y,z);k=L[q].k;if(q===0||k<=0)d=Math.min(d,s);else{g=Math.max(k-Math.abs(d-s),0)/k;d=Math.min(d,s)-g*g*k*.25}}
+    /* subtrair: o negativo da forma vira parede da cavidade; a fusao arredonda a boca do corte */
+    for(L=B.s,q=0;q<L.length;q++){s=-valor(L[q],x,y,z);k=L[q].k;if(k<=0)d=Math.max(d,s);else{g=Math.max(k-Math.abs(d-s),0)/k;d=Math.max(d,s)+g*g*k*.25}}
     return d;
   }
-  var ext=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]),alvo=MASSA_ALVO*de;
-  var hmin=(ext+2*fu)/MASSA_EIXO,h=Math.max(Math.sqrt(2*area*.6/alvo),hmin,1e-4),res=massaMesh(field,lo,hi,h,fu,rmin);
-  var tris=res.I.length/3,h2=Math.max(h*Math.sqrt(tris/alvo),hmin);
-  if(tris>0&&(tris>alvo*1.35||tris<alvo*.7)&&Math.abs(h2-h)>h*.03)res=massaMesh(field,lo,hi,h2,fu,rmin);
-  return res;
-}
-function massaMesh(field0,lo,hi,h,fu,rmin){
-  var i,inflate=Math.max(0,h*.62-rmin),pad=2*h+fu*.5+inflate;
-  function field(x,y,z){return field0(x,y,z)-inflate}
-  var o=[lo[0]-pad,lo[1]-pad,lo[2]-pad],n=[0,1,2].map(function(a){return Math.max(4,Math.ceil((hi[a]+pad-o[a])/h)+1)});
-  var nx=n[0],ny=n[1],nz=n[2],sx=1,sy=nx,sz=nx*ny,val=new Float32Array(nx*ny*nz),x,y,z;
-  for(z=0;z<nz;z++)for(y=0;y<ny;y++)for(x=0;x<nx;x++)val[x+y*sy+z*sz]=field(o[0]+x*h,o[1]+y*h,o[2]+z*h);
-  var cell=new Int32Array((nx-1)*(ny-1)*(nz-1)).fill(-1),P=[],cx=nx-1,cy=ny-1;
+  function bloco(x,y,z){return blocos[(x/BL|0)+(y/BL|0)*bx+(z/BL|0)*bx*by]}
+  for(z=0;z<nz;z++)for(y=0;y<ny;y++)for(x=0;x<nx;x++)val[x+y*sy+z*sz]=campo(bloco(x,y,z),o[0]+x*h,o[1]+y*h,o[2]+z*h);
+  var P=[],V=[],H=null,I=[],finas=refina?F.concat(F.sub).filter(function(f){return f.fino>1}):[];
+  if(finas.length){
+    /* Forma com "detalhe": a célula da grade em volta dela se divide em 8, e de novo, até o tamanho pedido. Cada aresta mínima que cruza a superfície liga
+       as células em volta, de qualquer tamanho; a ligação é a mesma vista dos dois lados, então a malha sai fechada na passagem do grosso pro fino. */
+    var N=1;finas.forEach(function(f){N=Math.max(N,massaPassos(f.fino))});
+    var u=h/N,X=(nx-1)*N+1,Y=(ny-1)*N+1,chave=function(x,y,z){return x+X*(y+Y*z)},divide={},valores=new Map(),folhas=new Map(),soma=[],quads=[],feitas=new Set(),partidas=[];
+    for(i=N;i>1;i/=2)divide[i]=new Set();
+    var alvos=[];finas.forEach(function(f){f.lados.forEach(function(l){alvos.push({l:l,fim:N/massaPassos(f.fino),mais:f.mais,alcance:f.k*.5+h/massaPassos(f.fino)*2})})});
+    var perto1=function(x,y,z,t,raio){return alvos.some(function(q){
+      if(t<=q.fim)return false;var a=q.alcance+raio+q.mais;
+      return q.l.some(function(p){var c=p.cx;return x>c[0][0]-a&&x<c[1][0]+a&&y>c[0][1]-a&&y<c[1][1]+a&&z>c[0][2]-a&&z<c[1][2]+a&&Math.abs(massaDist(p,x,y,z))<a})})};
+    var parte=function(x,y,z,t){
+      if(t<2)return;var m=t*u/2,px=o[0]+x*u+m,py=o[1]+y*u+m,pz=o[2]+z*u+m,raio=m*1.75;
+      if(!perto1(px,py,pz,t,raio)||Math.abs(campo(bloco(x/N,y/N,z/N),px,py,pz))>raio*2.5)return;
+      divide[t].add(chave(x,y,z));partidas.push([x,y,z,t]);var d=t/2;
+      for(var q=0;q<8;q++)parte(x+(q&1?d:0),y+(q&2?d:0),z+(q&4?d:0),d);
+    };
+    for(z=0;z<nz-1;z++)for(y=0;y<ny-1;y++)for(x=0;x<nx-1;x++)if(bloco(x,y,z))parte(x*N,y*N,z*N,N);
+    var no=function(x,y,z){
+      if(x%N===0&&y%N===0&&z%N===0)return val[x/N+y/N*sy+z/N*sz];
+      var k=chave(x,y,z),v=valores.get(k);if(v===undefined){v=campo(bloco(x/N,y/N,z/N),o[0]+x*u,o[1]+y*u,o[2]+z*u);valores.set(k,v)}return v;
+    };
+    /* menor célula que contém o cubinho [x,y,z] da grade mais fina */
+    var folha=function(x,y,z){
+      var t=N,a=x-x%N,b=y-y%N,c=z-z%N;
+      while(t>1&&divide[t].has(chave(a,b,c))){t/=2;a=x-x%t;b=y-y%t;c=z-z%t}
+      var k=chave(a,b,c),v=folhas.get(k);if(v===undefined){v=soma.length;folhas.set(k,v);soma.push([0,0,0,0,t,a,b,c])}return v;
+    };
+    var VOLTA=[[[0,-1,-1],[0,0,-1],[0,0,0],[0,-1,0]],[[-1,0,-1],[-1,0,0],[0,0,0],[0,0,-1]],[[-1,-1,0],[0,-1,0],[0,0,0],[-1,0,0]]];
+    var aresta=function(x,y,z,e,t){
+      var w=VOLTA[e],q;
+      if(t>1)for(q=0;q<4;q++)if(divide[t].has(chave(x+w[q][0]*t,y+w[q][1]*t,z+w[q][2]*t))){var d=t/2;aresta(x,y,z,e,d);aresta(x+(e===0?d:0),y+(e===1?d:0),z+(e===2?d:0),e,d);return}
+      var v0=no(x,y,z),v1=no(x+(e===0?t:0),y+(e===1?t:0),z+(e===2?t:0));if((v0<0)===(v1<0))return;
+      var f=v0/(v0-v1)*t,c=w.map(function(g){return folha(x+g[0],y+g[1],z+g[2])});
+      c.forEach(function(k,j){if(c.indexOf(k)!==j)return;var s=soma[k];s[0]+=x+(e===0?f:0);s[1]+=y+(e===1?f:0);s[2]+=z+(e===2?f:0);s[3]++});
+      quads.push(v0<0?c:[c[0],c[3],c[2],c[1]]);
+    };
+    for(z=1;z<nz-1;z++)for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++)if(bloco(x,y,z))for(i=0;i<3;i++)aresta(x*N,y*N,z*N,i,N);
+    /* arestas que nasceram dentro e nas faces das células divididas */
+    partidas.forEach(function(c){
+      var d=c[3]/2;
+      for(var e=0;e<3;e++)for(var a=0;a<3;a++)for(var b=0;b<3;b++){
+        if(a!==1&&b!==1)continue;
+        for(var g=0;g<2;g++){
+          var x=c[0]+d*(e===0?g:a),y=c[1]+d*(e===1?g:e===0?a:b),z=c[2]+d*(e===2?g:b),k=chave(x,y,z)*3+e;
+          if(feitas.has(k))continue;feitas.add(k);aresta(x,y,z,e,d);
+        }
+      }
+    });
+    H=[];soma.forEach(function(s){P.push(o[0]+s[0]/s[3]*u,o[1]+s[1]/s[3]*u,o[2]+s[2]/s[3]*u);V.push(bloco(s[5]/N,s[6]/N,s[7]/N));H.push(s[4]*u)});
+    quads.forEach(function(c){
+      var r=c.filter(function(k,j){return c.indexOf(k)===j});
+      if(r.length===3)I.push(r[0],r[1],r[2]);
+      else if(r.length===4){var q=function(a,b){return Math.pow(P[a*3]-P[b*3],2)+Math.pow(P[a*3+1]-P[b*3+1],2)+Math.pow(P[a*3+2]-P[b*3+2],2)};if(q(r[0],r[2])<=q(r[1],r[3]))I.push(r[0],r[1],r[2],r[0],r[2],r[3]);else I.push(r[0],r[1],r[3],r[1],r[2],r[3])}
+    });
+  }else{
+  var cell=new Int32Array((nx-1)*(ny-1)*(nz-1)).fill(-1),cx=nx-1,cy=ny-1;
   var cor=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]],ed=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
   for(z=0;z<nz-1;z++)for(y=0;y<ny-1;y++)for(x=0;x<nx-1;x++){
     var v=[],m=0,e;
@@ -289,10 +428,9 @@ function massaMesh(field0,lo,hi,h,fu,rmin){
       var t=v[a0]/(v[a0]-v[a1]);cnt++;
       for(var d=0;d<3;d++)sum[d]+=cor[a0][d]+(cor[a1][d]-cor[a0][d])*t;
     }
-    cell[x+y*cx+z*cx*cy]=P.length/3;
+    cell[x+y*cx+z*cx*cy]=P.length/3;V.push(bloco(x,y,z));
     P.push(o[0]+(x+sum[0]/cnt)*h,o[1]+(y+sum[1]/cnt)*h,o[2]+(z+sum[2]/cnt)*h);
   }
-  var I=[];
   function C(x,y,z){return cell[x+y*cx+z*cx*cy]}
   function quad(a,b,c,d,flip){
     // diagonal mais curta
@@ -306,18 +444,19 @@ function massaMesh(field0,lo,hi,h,fu,rmin){
     if(s0!==(val[x+(y+1)*sy+z*sz]<0))quad(C(x-1,y,z-1),C(x-1,y,z),C(x,y,z),C(x,y,z-1),!s0);
     if(s0!==(val[x+y*sy+(z+1)*sz]<0))quad(C(x-1,y-1,z),C(x,y-1,z),C(x,y,z),C(x-1,y,z),!s0);
   }
+  }
   // normais pelo gradiente do campo, vértice projetado na superfície (um passo de Newton)
   var nP=P.length/3,N=new Float32Array(nP*3),eps=h*.35;
   for(i=0;i<nP;i++){
-    var px=P[i*3],py=P[i*3+1],pz=P[i*3+2],gx,gy,gz,gl;
+    var px=P[i*3],py=P[i*3+1],pz=P[i*3+2],B=V[i],hv=H?H[i]:h,gx,gy,gz,gl;eps=hv*.35;
     for(var it=0;it<2;it++){
-      gx=field(px+eps,py,pz)-field(px-eps,py,pz);gy=field(px,py+eps,pz)-field(px,py-eps,pz);gz=field(px,py,pz+eps)-field(px,py,pz-eps);
+      gx=campo(B,px+eps,py,pz)-campo(B,px-eps,py,pz);gy=campo(B,px,py+eps,pz)-campo(B,px,py-eps,pz);gz=campo(B,px,py,pz+eps)-campo(B,px,py,pz-eps);
       gl=Math.sqrt(gx*gx+gy*gy+gz*gz)||1;
-      if(it===0){var st=Math.max(-h*.5,Math.min(h*.5,field(px,py,pz)));px-=st*gx/gl;py-=st*gy/gl;pz-=st*gz/gl}
+      if(it===0){var st=Math.max(-hv*.5,Math.min(hv*.5,campo(B,px,py,pz)));px-=st*gx/gl;py-=st*gy/gl;pz-=st*gz/gl}
     }
     P[i*3]=px;P[i*3+1]=py;P[i*3+2]=pz;N[i*3]=gx/gl;N[i*3+1]=gy/gl;N[i*3+2]=gz/gl;
   }
-  return {P:new Float32Array(P),N:N,I:new Uint32Array(I),aviso:inflate>0?'massa com forma mais fina que a resolução ('+(rmin*2000).toFixed(1).replace('.',',')+' mm de espessura): engrossei um pouco pra não sumir. Aumente "detalhe" ou engrosse a forma.':null};
+  return {P:new Float32Array(P),N:N,I:new Uint32Array(I),aviso:engorda>0?'massa com forma mais fina que a resolução ('+(fina*2000).toFixed(1).replace('.',',')+' mm de espessura): engrossei só ela pra não sumir. Aumente "detalhe" ou engrosse a forma.':null};
 }
 /* arred: raio da quina em metros, um número pra todas ou uma lista por ponto (0 = quina viva). O raio nunca passa de 45% dos lados vizinhos. */
 function freeContourGeo(points,depth,arred){
@@ -816,7 +955,8 @@ var TEXTURAS={
   escovado:{escala:.3,fundo:.004,rel:.5,br:function(d){return .6*(d-.42)},f:function(R){var r=perNoise(2,R,128),r2=perNoise(3,R,32),n=perNoise(4,R);return function(u,v){return .45*r(u,v)+.25*r2(u,v)+.15*n(u,v)}}},
   ruido:{escala:.35,fundo:.08,rel:.5,br:function(d){return .4*(d-.5)},f:function(R){var a=perNoise(3,R),b=perNoise(6,R),c=perNoise(12,R),d=perNoise(24,R);return function(u,v){return .15+.75*(a(u,v)*.42+b(u,v)*.3+c(u,v)*.19+d(u,v)*.09)}}},
   pixel:{escala:.02,cel:16,fundo:.02,rel:0,f:function(R){var g=[];for(var i=0;i<256;i++)g.push(.18+.72*R());return function(u,v){return g[Math.floor(v*16)%16*16+Math.floor(u*16)%16]}}},/* aqui a escala é a de UM pixel; o desenho tem 16x16 */
-  desgaste:{escala:.4,fundo:.012,rel:.5,br:function(d){return d>.25?.15+.3*d:-.06},me:function(d){return d>.25?1-.35*Math.min(1,d*1.2):1},f:function(R){var a=perNoise(4,R),b=perNoise(16,R),c=perNoise(48,R);return function(u,v){var n=a(u,v)*.55+b(u,v)*.3+c(u,v)*.15;return n>.62?.25+.75*Math.min(1,(n-.62)*3.2):.18*n}}}
+  desgaste:{escala:.4,fundo:.012,rel:.5,br:function(d){return d>.25?.15+.3*d:-.06},me:function(d){return d>.25?1-.35*Math.min(1,d*1.2):1},f:function(R){var a=perNoise(4,R),b=perNoise(16,R),c=perNoise(48,R);return function(u,v){var n=a(u,v)*.55+b(u,v)*.3+c(u,v)*.15;return n>.62?.25+.75*Math.min(1,(n-.62)*3.2):.18*n}}},
+  pelo:{escala:.12,fundo:.004,rel:.5,px:512,br:function(d){return .12-.2*d},f:function(R){var q=peloLiso(R),W=q.W,f=function(u,v){return 1-q.T[Math.floor(v*W)%W*W+Math.floor(u*W)%W]};f.h=function(u,v){return q.A[Math.floor(v*W)%W*W+Math.floor(u*W)%W]};return f}}/* corre no sentido do "pelo" da peça */
 };
 /* base lisa pra material que só tem arranhão */
 var LISO={escala:.5,fundo:0,f:function(){return function(){return 0}},br:function(){return 0}};
@@ -850,10 +990,10 @@ function textureTex(tx,stain,cells,asp,cor,met){
   var ar=tx.arr,teto=Math.min(1,asp+.35);/* o material fica com o áspero máximo, e o mapa só abaixa */
   var key=JSON.stringify([tx.img?tx.tipo.length+':'+tx.tipo.slice(-64)+tx.tipo.slice(64,128):tx.tipo,tx.forca,tx.giro,tx.semente,tx.relevo,Math.round((stain||0)*20),cells||0,asp].concat(ar?[ar,cor.getHexString(),met]:[]));if(TXC[key])return TXC[key];
   var W=256,H=256,px,im=null,T=tx.img?null:TEXTURAS[tx.tipo]||LISO;
-  if(ar&&!tx.img)W=H=512;/* risco é fino: em 256 vira borrão */
+  if(T&&T.px)W=H=T.px;if(ar&&!tx.img)W=H=512;/* risco é fino: em 256 vira borrão */
   if(tx.img){im=readPng(fromB64(tx.tipo),512);W=im.w;H=im.h}
   px=new Uint8Array(W*H*4);
-  var f=T&&T.f(rng(tx.semente)),fh=T&&T.h&&T.h(rng(tx.semente)),R=rng(41),sn=stain?[perNoise(cells,R),perNoise(cells*2,R),perNoise(cells*4,R)]:null,s8=function(v){v=clamp01(v);return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055))},l8=function(b){return Math.pow(b/255,2.2)},
+  var f=T&&T.f(rng(tx.semente)),fh=T&&(T.h?T.h(rng(tx.semente)):f.h),R=rng(41),sn=stain?[perNoise(cells,R),perNoise(cells*2,R),perNoise(cells*4,R)]:null,s8=function(v){v=clamp01(v);return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055))},l8=function(b){return Math.pow(b/255,2.2)},
     A=new Float32Array(W*H),B=T&&T.br||ar?new Uint8Array(W*H*4):null;
   /* O mapa só escurece a cor do material. Pra caber risco mais claro que a tinta (ou metal embaixo dela), o material fica com o maior dos dois e o mapa desce até cada um. */
   var S=ar&&riscos(W,H,ar.q,ar.semente),cr=ar&&(ar.cor?lin(ar.cor):corRisco('#'+cor.clone().convertLinearToSRGB().getHexString())),mr=ar&&(ar.m==null?met:ar.m),mt=ar&&Math.max(met,mr),ct=ar&&{r:Math.max(cor.r,cr.r,1e-4),g:Math.max(cor.g,cr.g,1e-4),b:Math.max(cor.b,cr.b,1e-4)},
@@ -887,13 +1027,14 @@ function textureTex(tx,stain,cells,asp,cor,met){
    - o resto: cada triângulo inteiro usa um plano só, escolhido pela normal suave (em pedra e bicho a divisa sai limpa)
    auto = o desenho (veio da madeira) corre no comprimento da peça */
 function mapear(g,esc,seed,modo,auto){
+  var pent=modo&&modo.pelo&&pentear(g,esc,seed,modo.pelo);
   var ix=g.index,P=g.attributes.position,N=g.attributes.normal,Q=g.attributes.uvm,n=ix?ix.count:P.count,U=new Float32Array(n*2),R=rng(seed),ou=R(),ov=R(),i,j;
   var b=new THREE.Box3().setFromBufferAttribute(P),S=b.getSize(new THREE.Vector3()),L=S.y>=S.x&&S.y>=S.z?'y':S.x>=S.z?'x':'z',rm=1e-6,v=[0,1,2].map(function(){return new THREE.Vector3()}),e=new THREE.Vector3(),f=new THREE.Vector3(),c=new THREE.Vector3();
   if(modo==='cil')for(i=0;i<P.count;i++)rm=Math.max(rm,Math.hypot(P.getX(i),P.getZ(i)));
   var voltas=function(m){return Math.max(1,Math.round(m/esc))},giros=voltas(2*Math.PI*rm);
   function plano(ax,q){var h=ax==='x'?'z':'x',w=ax==='y'?'z':'y',o=ax==='x'?[0,0]:ax==='y'?[.31,0]:[.57,.19],r=[q[h]/esc+o[0],q[w]/esc+o[1]];return auto&&w===L?[r[1],r[0]]:r}
   function maior(x,y,z){x=Math.abs(x);y=Math.abs(y);z=Math.abs(z);return x>=y&&x>=z?'x':y>=z?'y':'z'}
-  for(i=0;i<n;i+=3){
+  if(pent)U=pent;else for(i=0;i<n;i+=3){
     var d=[0,1,2].map(function(k){return ix?ix.getX(i+k):i+k}),uv;
     d.forEach(function(q,k){v[k].fromBufferAttribute(P,q)});
     if(Q&&d.every(function(q){return Q.getW(q)>=0}))uv=d.map(function(q){var lu=Q.getY(q),pe=Q.getW(q);return [lu>0?Q.getX(q)/lu*voltas(lu):Q.getX(q)/esc,pe>0?Q.getZ(q)*voltas(pe):Q.getZ(q)/esc]});
@@ -933,6 +1074,108 @@ function textureMesh(m,tx,stain,stainSize,seed,modo){
     if(t.cor0){n.userData.corLisa={r:n.color.r,g:n.color.g,b:n.color.b};n.color.setRGB(t.cor0.r,t.cor0.g,t.cor0.b);n.metalness=t.metal}/* o FBX vai sem textura: leva a cor da tinta */
   }
   m.material=MATS[id];
+}
+/* ---------- pelo: a pele leva textura de fios penteada e, por cima, mechas recortadas numa malha só ---------- */
+/* O sentido é um campo: "de" = o ponto de onde o pelo nasce (focinho, redemoinho) e corre pra longe; sem ele, "sentido". Sempre deitado na superfície. */
+function lerPelo(p){
+  var d=p.pelo===true?{}:p.pelo;if(!d||typeof d!=='object')return null;
+  var c=(Array.isArray(d.comprimento)?d.comprimento:[d.comprimento,d.comprimento]).map(function(v){return Math.max(.002,Math.min(.5,num(v,.02)))}),ev=(Array.isArray(d.evitar)?d.evitar:[]).filter(function(q){return Array.isArray(q)&&q.length>3}).map(function(q){return q.map(Number)}),k='xyz'.indexOf(p.simetria===true?'x':p.simetria||'?');
+  if(k>=0)ev=ev.concat(ev.map(function(q){q=q.slice();q[k]*=-1;return q}));
+  return {c:c.length>1?c:[c[0],c[0]],de:Array.isArray(d.de)?arr3(d.de,0):null,sentido:Array.isArray(d.sentido)?arr3(d.sentido,0):[0,-.6,-1],dens:Math.max(0,Math.min(3,num(d.densidade,1))),lev:clamp01(num(d.arrepio,.3)),evitar:ev,semente:num(d.semente,5)};
+}
+function fluxo(fl,x,y,z,nx,ny,nz){
+  for(var v=fl.de?0:1;v<3;v++){
+    var a=v===0?[x-fl.de[0],y-fl.de[1],z-fl.de[2]]:v===1?fl.sentido:[.3,-1,.2],l=Math.hypot(a[0],a[1],a[2])||1,k=(a[0]*nx+a[1]*ny+a[2]*nz)/l,X=a[0]/l-nx*k,Y=a[1]/l-ny*k,Z=a[2]/l-nz*k,m=Math.hypot(X,Y,Z);
+    if(m>.08)return [X/m,Y/m,Z/m];
+  }
+  return [1,0,0];
+}
+/* Um fio na imagem, da raiz à ponta: afina, clareia e fica por cima de quem veio antes. poe(x,y,cobre,alto,tom) */
+function fio(R,x,y,comp,larg,poe){
+  var a=(R()-.5)*.3,cv=(R()-.5)*.5,tom=.55+.45*R(),n=Math.ceil(comp*1.3);
+  for(var i=0;i<=n;i++){
+    var t=i/n,l=larg*(1-.85*t*t),X=Math.floor(x),Y=Math.floor(y),r=Math.ceil(l+1);
+    for(var dx=-r;dx<=r;dx++){var d=Math.abs(X+dx+.5-x),c=clamp01(l+.5-d);if(c>0)poe(X+dx,Y,c,(.35+.65*Math.sqrt(t))*(1-.6*Math.pow(d/(l+.5),2)),tom*(.72+.28*Math.pow(t,.7)))}
+    x+=Math.sin(a+cv*t)/1.3;y+=1/1.3;
+  }
+}
+/* Textura da pele: fios densos subindo no v, emenda nas bordas */
+function peloLiso(R){
+  var W=512,T=new Float32Array(W*W).fill(.35),A=new Float32Array(W*W).fill(.1),on=perNoise(5,R);
+  for(var i=0;i<5200;i++){var x0=R()*W,y0=R()*W,m=.75+.5*on(x0/W,y0/W);fio(R,x0,y0,W*(.07+.12*R()),.55+.7*R(),function(x,y,c,h,t){var o=((y%W+W)%W)*W+((x%W+W)%W);T[o]+=(Math.min(1,t*m)-T[o])*c;A[o]+=(h-A[o])*c})}
+  return {W:W,T:T,A:A};
+}
+/* Mechas: 4 desenhos lado a lado, com recorte. O vazio leva a cor do fio, senão a borda sai com contorno */
+var MECHA=null;
+function mechaTex(){
+  if(MECHA)return MECHA;
+  var C=128,W=C*4,H=256,px=new Uint8Array(W*H*4),R=rng(77),s8=function(v){v=clamp01(v);return Math.round(255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055))},T=new Float32Array(W*H).fill(.7),A=new Float32Array(W*H);
+  for(var c=0;c<4;c++)for(var i=0;i<17;i++){
+    var u=clamp01(.5+(R()+R()-1)*.55),alt=H*(.3+.68*Math.pow(R(),.7))*(1-.35*Math.abs(u-.5)*2);/* comprimentos bem soltos: ponta alinhada vira escama */
+    fio(R,c*C+C*(.09+.82*u),0,Math.max(H*.25,alt),1.7+1.3*R(),function(x,y,k,h,t){if(x<c*C+1||x>=c*C+C-1||y<0||y>=H-1)return;var o=y*W+x;T[o]+=(t-T[o])*k;A[o]=Math.max(A[o],k)});
+  }
+  for(i=0;i<W*H;i++){px[i*4]=px[i*4+1]=px[i*4+2]=s8(T[i]);px[i*4+3]=Math.round(255*A[i])}
+  MECHA=texDados(px,W,H,true);MECHA.wrapS=MECHA.wrapT=THREE.ClampToEdgeWrapping;MECHA.anisotropy=8;return MECHA;
+}
+/* Penteia a textura na malha: retalhos pequenos, cada um com o v no sentido do pelo. A divisa parece mecha, e as de verdade tampam o resto. */
+function pentear(g,esc,seed,fl){
+  var ix=g.index,P=g.attributes.position,N=g.attributes.normal,n=ix?ix.count:P.count,U=new Float32Array(n*2),R=rng(seed+9),r=esc*.28,H={},S=[],i,j,k;
+  var cel=function(v){return Math.floor(v/r)},ch=function(a,b,c){return a+','+b+','+c};
+  var perto=function(x,y,z,nx,ny,nz){var m=1e9,q=null,a=cel(x),b=cel(y),c=cel(z);
+    for(var u=-2;u<3;u++)for(var v=-2;v<3;v++)for(var w=-2;w<3;w++){var l=H[ch(a+u,b+v,c+w)];if(l)for(var h=0;h<l.length;h++){var s=l[h],d=Math.pow(s.p[0]-x,2)+Math.pow(s.p[1]-y,2)+Math.pow(s.p[2]-z,2)+r*r*1.5*(1-s.n[0]*nx-s.n[1]*ny-s.n[2]*nz);if(d<m){m=d;q=s}}}
+    return {s:q,d:m}};
+  for(i=0;i<P.count;i++){
+    var p=[P.getX(i),P.getY(i),P.getZ(i)],m=[N.getX(i),N.getY(i),N.getZ(i)];if(perto(p[0],p[1],p[2],m[0],m[1],m[2]).d<r*r)continue;
+    var t=fluxo(fl,p[0],p[1],p[2],m[0],m[1],m[2]),s={p:p,n:m,t:t,l:[t[1]*m[2]-t[2]*m[1],t[2]*m[0]-t[0]*m[2],t[0]*m[1]-t[1]*m[0]],o:[R(),R()]};k=ch(cel(p[0]),cel(p[1]),cel(p[2]));(H[k]=H[k]||[]).push(s);S.push(s);
+  }
+  for(i=0;i<n;i+=3){
+    var d=[0,1,2].map(function(q){return ix?ix.getX(i+q):i+q}),md=function(at,f){return (at[f](d[0])+at[f](d[1])+at[f](d[2]))/3},b=perto(md(P,'getX'),md(P,'getY'),md(P,'getZ'),md(N,'getX'),md(N,'getY'),md(N,'getZ')).s||S[0];
+    for(j=0;j<3;j++){var x=P.getX(d[j])-b.p[0],y=P.getY(d[j])-b.p[1],z=P.getZ(d[j])-b.p[2];U[(i+j)*2]=(x*b.l[0]+y*b.l[1]+z*b.l[2])/esc+b.o[0];U[(i+j)*2+1]=(x*b.t[0]+y*b.t[1]+z*b.t[2])/esc+b.o[1]}
+  }
+  return U;
+}
+/* Planta as mechas na malha pronta (depois da sombra, pra herdar a dela). Uma malha filha por peça. */
+var MAXMECHAS=10000;
+function plantarPelo(root,warns){
+  var L=[];root.traverse(function(o){if(o.isMesh&&o.userData.pelo&&o.userData.pelo.dens>0)L.push(o)});
+  L.forEach(function(o){
+    var fl=o.userData.pelo,g=o.geometry,P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,ix=g.index,n=ix?ix.count:P.count,R=rng(fl.semente),i,k,far=1e-6,de=fl.de&&fl.de.slice(),ev=fl.evitar;
+    /* a cópia espelhada já vem com a malha virada: o campo vira junto */
+    (o.userData.esp||'').split('').forEach(function(e){var q='xyz'.indexOf(e),v=function(a){a=a.slice();a[q]*=-1;return a};if(de)de=v(de);ev=ev.map(v);fl=Object.assign({},fl,{sentido:v(fl.sentido)})});
+    fl=Object.assign({},fl,{de:de});
+    if(de)for(i=0;i<P.count;i++)far=Math.max(far,Math.hypot(P.getX(i)-de[0],P.getY(i)-de[1],P.getZ(i)-de[2]));
+    var comp=function(x,y,z){if(!de)return fl.c[1];var t=clamp01(Math.hypot(x-de[0],y-de[1],z-de[2])/far);t=t*t*(3-2*t);return fl.c[0]+(fl.c[1]-fl.c[0])*t};
+    var T=[],soma=0,a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+    for(i=0;i<n;i+=3){
+      var d=[0,1,2].map(function(q){return ix?ix.getX(i+q):i+q});a.fromBufferAttribute(P,d[0]);b.fromBufferAttribute(P,d[1]);c.fromBufferAttribute(P,d[2]);
+      var mx=(a.x+b.x+c.x)/3,my=(a.y+b.y+c.y)/3,mz=(a.z+b.z+c.z)/3,l=comp(mx,my,mz),q=b.sub(a).cross(c.sub(a)).length()/2/(l*l*.5)*3.4*fl.dens;T.push([d,q]);soma+=q;
+    }
+    var f=Math.min(1,MAXMECHAS/soma),V=[],M=[],U=[],C=[],I=[];if(f<.5)warns.push('"'+o.name+'": o pelo pedia '+Math.round(soma)+' mechas, pus '+MAXMECHAS+' mais largas. Aumente o "comprimento" ou divida a peça.');
+    var larg=1/Math.sqrt(f);/* faltou mecha: cada uma cobre mais */
+    T.forEach(function(t){
+      var q=t[1]*f;q=Math.floor(q)+(R()<q-Math.floor(q)?1:0);
+      while(q-->0){
+        var s=Math.sqrt(R()),w=R(),B=[1-s,s*(1-w),s*w],m=function(at,z){return B[0]*at.array[t[0][0]*at.itemSize+z]+B[1]*at.array[t[0][1]*at.itemSize+z]+B[2]*at.array[t[0][2]*at.itemSize+z]},p=[m(P,0),m(P,1),m(P,2)],nn=[m(N,0),m(N,1),m(N,2)],h=Math.hypot(nn[0],nn[1],nn[2])||1;nn=nn.map(function(v){return v/h});
+        if(ev.some(function(e){return Math.hypot(p[0]-e[0],p[1]-e[1],p[2]-e[2])<e[3]}))continue;
+        var u=fluxo(fl,p[0],p[1],p[2],nn[0],nn[1],nn[2]),g0=(R()-.5)*.5,cs=Math.cos(g0),sn=Math.sin(g0),lx=[u[1]*nn[2]-u[2]*nn[1],u[2]*nn[0]-u[0]*nn[2],u[0]*nn[1]-u[1]*nn[0]],dir=u.map(function(v,z){return v*cs+lx[z]*sn}),lat=lx.map(function(v,z){return v*cs-u[z]*sn}),
+          co=comp(p[0],p[1],p[2])*(.7+.65*R()),la=co*(co>.018?.2:.3)*larg,ev1=co*(.06+fl.lev*(.35+.5*R())),seg=co>.018?2:1,o0=V.length/3,cu=Math.floor(R()*4)/4,vi=R()<.5,br=.88+.12*R(),so=K?m(K,0)/255:1;
+        for(k=0;k<=seg;k++){
+          var e=k/seg,al=ev1*Math.sin(e*1.9)/Math.sin(1.571)-co*.03*(1-e);
+          var bico=seg===1&&k===1;/* mecha curta é um triângulo: acaba em ponta e pesa menos */
+          for(var z=bico?0:-1;z<2;z+=2){
+            for(var y=0;y<3;y++){V.push(p[y]+dir[y]*co*e*.97+nn[y]*al+lat[y]*la*z);M.push(nn[y]*.93+dir[y]*.18+lat[y]*z*.22)}
+            U.push(cu+(bico?.125:(z>0)!==vi?.249:.001),e*.995);var cc=Math.round(255*so*br*(.86+.14*e));C.push(cc,cc,cc,255);
+          }
+          if(bico)I.push(o0,o0+1,o0+2);else if(k)I.push(o0+k*2-2,o0+k*2-1,o0+k*2,o0+k*2-1,o0+k*2+1,o0+k*2);/* frente pra fora: no verso o visualizador inverte a luz e a mecha sai preta */
+        }
+      }
+    });
+    if(!I.length)return;
+    var x=new THREE.BufferGeometry();x.setAttribute('position',new THREE.Float32BufferAttribute(V,3));x.setAttribute('normal',new THREE.Float32BufferAttribute(M,3));x.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));x.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(C),4,true));x.setIndex(I);
+    var nome=o.material.name,id=nome+'~mecha';
+    if(!MATS[id]){var mt=MATS[id]=new THREE.MeshStandardMaterial({color:getMat(nome).color.clone(),map:mechaTex(),alphaTest:.42,side:THREE.DoubleSide,roughness:.82,metalness:0,vertexColors:true});mt.name=nome+'_mecha'}
+    var r=new THREE.Mesh(x,MATS[id]);r.name=o.name+'_pelo';r.userData.mechas=true;o.add(r);
+  });
 }
 /* ---------- manchas: tom que varia suave pela superfície (sujeira, desbotado, desgaste), sem retalho por triângulo ---------- */
 /* Textura de ruído que emenda nas bordas (repete sem costura) e a peça projetada nela pelos 3 planos: serve em caixa de 8 vértices e em pedra lisa. Vai no GLB como textura comum. */
@@ -1417,7 +1660,9 @@ function buildList(list,parent,ctx,top,base){
           o=new THREE.Group();var old=ctx.mat,oldF=ctx.fac,oldV=ctx.vc,oldM=ctx.mn;ctx.mat=mref;ctx.fac=fac;ctx.vc=vc;ctx.mn=mn;ctx.prof++;
           try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF;ctx.vc=oldV;ctx.mn=oldM}
         }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
-        var sem=(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417,txm=!grupo&&!SEMFACE_COR[t]&&mk&&MATDEF[mk]&&MATDEF[mk].tx,modo=ENROLA[t]||'plano',msz=num(mo.tamanho,0);
+        var sem=(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417,txm=!grupo&&!SEMFACE_COR[t]&&mk&&MATDEF[mk]&&MATDEF[mk].tx,modo=ENROLA[t]||'plano',msz=num(mo.tamanho,0),pel=!grupo&&p.pelo&&!SEMFACE_COR[t]&&!p.voxelizar?lerPelo(p):null;
+        if(pel&&!txm&&mk)txm={tipo:'pelo',img:false,escala:TEXTURAS.pelo.escala,forca:1,giro:false,semente:91,auto:false,relevo:.5};
+        if(txm&&txm.tipo==='pelo')modo={pelo:pel||lerPelo({pelo:true})};
         if(!grupo)o.traverse(function(m){
           if(!m.isMesh)return;
           if(!SEMFACE_COR[t]&&!m.material.transparent&&(txm?m.material.name===mk:mf>0)){
@@ -1439,6 +1684,7 @@ function buildList(list,parent,ctx,top,base){
         if(txm)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)try{textureMesh(m,txm,mf,msz,sem,modo)}catch(e){ctx.warns.push('Material "'+mk+'": textura ignorada ('+e.message+').')}});
         else if(!grupo&&mf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&!m.material.map)stainMesh(m,mf,msz,sem,modo)});
         else if(!grupo&&vf>0&&!SEMFACE_COR[t])o.traverse(function(m){if(m.isMesh&&!m.material.transparent)tintMesh(m,vf,(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417)});
+        if(pel)o.traverse(function(m){if(m.isMesh&&!m.material.transparent&&m.material.name===mk)m.userData.pelo=pel});
         if(o.userData.aberta&&!i)ctx.warns.push('Parte '+(idx+1)+(p.nome?' ("'+p.nome+'")':'')+': a malha tem buraco, confere se alguma face ficou faltando.');
         o.userData.idx=ti;o.userData.pkey=pth.join('.');o.userData.rep=i;
         o.name=slug(p.nome||(t+'_'+(idx+1)))+(rep>1?'_'+(i+1):'');
@@ -1563,6 +1809,7 @@ function buildSpec(spec){
   var b=new THREE.Box3().setFromObject(root);
   if(!b.isEmpty()&&Math.abs(b.min.y)>.002){root.position.y=-b.min.y;ctx.warns.push('Subi o modelo '+f2(-b.min.y)+' m pra apoiar no chão (y=0).')}
   var so=spec.sombra==null||spec.sombra===true?.8:num(spec.sombra,0);if(so>0)root.userData.trisSombra=sombrear(root,so);
+  plantarPelo(root,ctx.warns);
   root.userData.built=true;
   return {root:root,warns:ctx.warns};
 }
@@ -1819,7 +2066,7 @@ function toFbx(root){
       objs.push(['Geometry',[L(gid),cls(o.name,'Geometry'),T('Mesh')],kids]);
       link(gid,mid);
     }
-    o.children.forEach(function(ch){node(ch,mid)});
+    o.children.forEach(function(ch){if(!ch.userData.mechas)node(ch,mid)});/* o FBX vai sem textura: mecha viraria retângulo chapado */
   }
   node(root,0);
   return fbxBytes([

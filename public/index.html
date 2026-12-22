@@ -1622,7 +1622,7 @@ var HI={sel:hiMat(lin('#1f7dff'),.6),selX:hiMat(lin('#1f7dff'),.2,true),lock:hiM
 function objsAt(path){var k=pathKey(path),r=[];holder.traverse(function(o){if(o.userData.pkey===k)r.push(o)});return r}
 function paint(path,mats,out){
   objsAt(path).forEach(function(o){o.traverse(function(m){
-    if(m.isMesh)mats.forEach(function(mt){var h=new THREE.Mesh(m.geometry,mt);h.matrixWorld=m.matrixWorld;h.updateMatrixWorld=function(){};h.renderOrder=5;out.push(h);overlay.add(h)});
+    if(m.isMesh&&!m.userData.mechas)mats.forEach(function(mt){var h=new THREE.Mesh(m.geometry,mt);h.matrixWorld=m.matrixWorld;h.updateMatrixWorld=function(){};h.renderOrder=5;out.push(h);overlay.add(h)});
   })});
 }
 function wipe(l){l.forEach(function(h){overlay.remove(h)});l.length=0}
