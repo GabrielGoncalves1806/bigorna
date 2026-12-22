@@ -180,6 +180,8 @@ console.log('vistas');
   const m = monta({ partes: [cx('grande', [0, .2, 0]), { nome: 'clipe', tipo: 'caixa', tamanho: [.02, .02, .02], pos: [.5, .01, 0], material: '#ff0000' }] }), V = Vistas.criar(T), todo = V.folha(m.root, 512);
   const caixa = new T.Box3().setFromObject(m.root.getObjectByName('clipe') || m.root.children.find(o => o.name === 'clipe')), f = V.folha(m.root, 512, { caixa }), c = [...f.rgba.slice((128 * 512 + 128) * 4, (128 * 512 + 128) * 4 + 3)];
   is(f.quadro_m < .05 && todo.quadro_m > .5 && c[0] > 150 && c[1] < 90, 'foco enquadra só a peça pedida', [f.quadro_m, todo.quadro_m, c]);
+  /* peça pintada que também brilha: a tinta aparece, e o brilho soma por cima */
+  for (const rugosidade of [.3, .9]) { const p = q => { const m = monta({ partes: [{ nome: 'b', tipo: 'massa', bolas: [[0, .1, 0, .1]], material: { cor: '#2f93aa', rugosidade, ...q }, pintura: [{ pos: [0, .1, .1], raio: .09, cor: '#c0402a', borda: .3 }] }] }), f = Vistas.criar(T).cena(m.root, { giro: 0, altura: 0, lado: 200 }), o = (100 * 200 + 100) * 4; return [...f.rgba.subarray(o, o + 3)] }, sem = p({}), com = p({ emissivo: '#0f7c95', intensidade_emissiva: .3 }); is(com[0] > com[2] * 1.5 && com[2] > sem[2] + 10, 'vistas: pintura aparece em peça que brilha, rugosidade ' + rugosidade, [sem, com]) }
   is(f.regua_m === .005 && todo.regua_m === .2, 'régua escolhe medida redonda perto de 1/4 do quadro', [f.regua_m, todo.regua_m]);
 }
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

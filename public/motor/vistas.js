@@ -24,13 +24,13 @@ function criar(THREE){
     var d1=new THREE.Vector3(3,5,4).normalize(),d2=new THREE.Vector3(-4,2,-3).normalize();
     root.traverse(function(o){
       if(!o.isMesh||!o.geometry.attributes.position)return;
-      var g=o.geometry,m=o.material,n=g.attributes.position.count,P=new Float32Array(n*3),C=new Float32Array(n*3),v=new THREE.Vector3(),nm=new THREE.Matrix3().getNormalMatrix(o.matrixWorld),k=1-.5*(m.metalness||0),e=m.emissive,ei=m.emissiveIntensity,map=m.emissiveMap&&m.emissiveMap.image,cr1=m.vertexColors&&g.attributes.color&&!(e.r+e.g+e.b)?g.attributes.color:null;/* sombra nos cantos; quem brilha não escurece */
+      var g=o.geometry,m=o.material,n=g.attributes.position.count,P=new Float32Array(n*3),C=new Float32Array(n*3),v=new THREE.Vector3(),nm=new THREE.Matrix3().getNormalMatrix(o.matrixWorld),k=1-.5*(m.metalness||0),e=m.emissive,ei=m.emissiveIntensity,map=m.emissiveMap&&m.emissiveMap.image,tin=m.vertexColors&&g.attributes.color||null,acesa=e.r+e.g+e.b>0,cr1=acesa?null:tin,cr2=acesa?tin:null;/* sombra e pintura por vértice. Em quem brilha elas valem só na luz que bate: o brilho próprio soma por cima, sem escurecer */
       for(var i=0;i<n;i++){
         v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(o.matrixWorld);P[i*3]=v.x;P[i*3+1]=v.y;P[i*3+2]=v.z;
         v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();
         var h=v.y*.5+.5,l=1.1*Math.max(0,v.dot(d1))+.35*Math.max(0,v.dot(d2)),er=e.r*ei,eg=e.g*ei,eb=e.b*ei;
         if(map){var q=Math.min(map.width-1,Math.max(0,Math.floor(g.attributes.uv.getX(i)*map.width)))*4,f=function(c){return Math.pow(map.data[q+c]/255,2.2)};er*=f(0);eg*=f(1);eb*=f(2)}
-        var cr=1,cg=1,cb=1;/* a textura (map) é lida por pixel em tela() */
+        var cr=cr2?cr2.getX(i)/255:1,cg=cr2?cr2.getY(i)/255:1,cb=cr2?cr2.getZ(i)/255:1;/* a textura (map) é lida por pixel em tela() */
         tom(C,i*3,cr*m.color.r*k*(l+.95*(.1+.9*h))+er,cg*m.color.g*k*(l+.95*(.12+.88*h))+eg,cb*m.color.b*k*(l+.95*(.16+.84*h))+eb);
         if(cr1){C[i*3]*=cr1.getX(i)/255;C[i*3+1]*=cr1.getY(i)/255;C[i*3+2]*=cr1.getZ(i)/255}
       }
@@ -38,7 +38,7 @@ function criar(THREE){
       if(tx&&tx.rep)tx.mip=menores(m.map.image);
       /* relevo e brilho: a luz é refeita em cada pixel */
       var rv=null,liso=!tx&&!map&&m.roughness<.6&&!(m.transparent&&m.opacity<1);if(tx&&(m.normalMap||m.roughnessMap)||liso){
-        rv={so:cr1&&cr1.array,N:new Float32Array(n*3),al:[m.color.r,m.color.g,m.color.b],em:[e.r*ei,e.g*ei,e.b*ei],n:tx&&m.normalMap&&menores(m.normalMap.image),b:tx&&m.roughnessMap&&menores(m.roughnessMap.image),r:m.roughness,m:m.metalness};
+        rv={so:cr1&&cr1.array,ti:cr2&&cr2.array,N:new Float32Array(n*3),al:[m.color.r,m.color.g,m.color.b],em:[e.r*ei,e.g*ei,e.b*ei],n:tx&&m.normalMap&&menores(m.normalMap.image),b:tx&&m.roughnessMap&&menores(m.roughnessMap.image),r:m.roughness,m:m.metalness};
         for(i=0;i<n;i++){v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();rv.N[i*3]=v.x;rv.N[i*3+1]=v.y;rv.N[i*3+2]=v.z}
       }
       L.push({P:P,C:C,T:tx,R:rv,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
@@ -79,7 +79,7 @@ function criar(THREE){
               nx=nx*l*mz+tg0[0]*mx+bt0[0]*my;ny=ny*l*mz+tg0[1]*mx+bt0[1]*my;nz=nz*l*mz+tg0[2]*mx+bt0[2]*my}
             l=1/(Math.hypot(nx,ny,nz)||1);nx*=l;ny*=l;nz*=l;
             var asp=RV.r,met=RV.m;if(RV.b){am=amostra(RV.b,nv,tu,tv);asp*=am.d[am.i+1]/255;met*=am.d[am.i+2]/255}
-            var nl=Math.max(0,nx*d1.x+ny*d1.y+nz*d1.z),kl=1.1*nl+.35*Math.max(0,nx*d2.x+ny*d2.y+nz*d2.z),he=ny*.5+.5,kk=1-.5*met,al=RV.al,em=RV.em;
+            var nl=Math.max(0,nx*d1.x+ny*d1.y+nz*d1.z),kl=1.1*nl+.35*Math.max(0,nx*d2.x+ny*d2.y+nz*d2.z),he=ny*.5+.5,kk=1-.5*met,al=RV.al,em=RV.em;if(RV.ti)al=[0,1,2].map(function(h){return al[h]*(u*RV.ti[a*4+h]+v*RV.ti[b*4+h]+s*RV.ti[c*4+h])/255});
             tom(cl,0,al[0]*kk*(kl+.95*(.1+.9*he))+em[0],al[1]*kk*(kl+.95*(.12+.88*he))+em[1],al[2]*kk*(kl+.95*(.16+.84*he))+em[2]);luz=cl;if(RV.so)for(var sh=0;sh<3;sh++)cl[sh]*=(u*RV.so[a*4+sh]+v*RV.so[b*4+sh]+s*RV.so[c*4+sh])/255;
             var ex=vd?vd.x:olho.x-(u*P[a*3]+v*P[b*3]+s*P[c*3]),ey=vd?vd.y:olho.y-(u*P[a*3+1]+v*P[b*3+1]+s*P[c*3+1]),ez=vd?vd.z:olho.z-(u*P[a*3+2]+v*P[b*3+2]+s*P[c*3+2]);l=1/(Math.hypot(ex,ey,ez)||1);
             var hx=ex*l+d1.x,hy=ey*l+d1.y,hz=ez*l+d1.z;l=1/(Math.hypot(hx,hy,hz)||1);var pw=Math.min(300,2/Math.max(.006,asp*asp*asp*asp));
