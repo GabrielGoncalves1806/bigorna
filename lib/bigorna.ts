@@ -11,6 +11,7 @@ import Rosto from '../public/motor/rosto.js';
 import Guia from '../public/motor/guia.js';
 import Validar from '../public/motor/validar.js';
 import Vistas from '../public/motor/vistas.js';
+import Comparar from '../public/motor/comparar.js';
 
 // three r128 é UMD: dependendo de quem empacota, vem direto ou em .default
 const THREE: any = (TRES as any).default ?? TRES;
@@ -19,6 +20,8 @@ const THREE: any = (TRES as any).default ?? TRES;
 const solidos = await Manifold();
 solidos.setup();
 
+/** Câmera livre: giro 0 = frente, 90 = lado +X, 180 = costas. */
+export type Camera = { giro?: number; altura?: number; lente?: number; ponto?: number[]; raio?: number };
 export type Spec = { nome?: string; partes: any[]; [k: string]: any };
 export class ErroDeSpec extends Error {}
 
@@ -70,6 +73,16 @@ export function montar(spec: Spec) {
       if (!c) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que mostrar.');
       return M.pngBytes(c.largura, c.altura, c.rgba, (b: Uint8Array) => deflateSync(b)) as Uint8Array;
     },
+    cena: (o: Camera & { lado?: number }) => {
+      const f = Vistas.criar(THREE).cena(r.root, o);
+      if (!f) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que mostrar.');
+      return M.pngBytes(f.largura, f.altura, f.rgba, (b: Uint8Array) => deflateSync(b)) as Uint8Array;
+    },
+    comparar: (foto: Referencia, o: Camera = {}) => {
+      const C = Comparar.criar(THREE, Vistas.criar(THREE)), nome = (k: string) => { const n = M.nodeRef(spec, k.split('.').map(Number))?.n; return n && M.addrOf(spec, n); }, c = C.comparar(r.root, foto, { ...o, nome });
+      if (!c) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que comparar.');
+      return { leia: C.texto(c) as string, semelhanca: c.semelhanca as number | null, camera: c.camera, diferencas: c.diferencas.map(({ caixa, ...d }: any) => d), png: M.pngBytes(c.largura, c.altura, c.rgba, (b: Uint8Array) => deflateSync(b)) as Uint8Array };
+    },
     vistas: (lado?: number, foco?: string) => {
       const f = Vistas.criar(THREE).folha(r.root, lado, foco ? { caixa: caixaDe(M, spec, r.root, foco) } : undefined);
       if (!f) throw new ErroDeSpec('Nenhuma peça foi desenhada, não há o que mostrar.');
@@ -118,6 +131,27 @@ async function lerFoto(url: string): Promise<Foto> {
     return { w: info.width, h: info.height, rgba: new Uint8Array(data), bytes: new Uint8Array(bytes), mime: format === 'png' ? 'image/png' : 'image/jpeg' };
   } catch {
     throw new ErroDeSpec(`A textura ${url} não é uma imagem que dê pra ler.`);
+  }
+}
+
+/** Foto de referência, por link ou data URL, em pixels. Qualquer formato que o sharp leia. */
+export type Referencia = { w: number; h: number; rgba: Uint8Array };
+export async function lerReferencia(v: unknown): Promise<Referencia> {
+  const s = typeof v === 'string' ? v.trim() : '';
+  let bytes: Uint8Array;
+  if (/^data:image\//i.test(s)) bytes = Buffer.from(s.slice(s.indexOf(',') + 1), 'base64');
+  else if (/^https?:\/\//i.test(s)) {
+    const r = await fetch(s, { signal: AbortSignal.timeout(15_000) }).catch(() => { throw new ErroDeSpec(`Não consegui baixar a imagem ${s}.`); });
+    if (!r.ok) throw new ErroDeSpec(`A imagem ${s} respondeu ${r.status}.`);
+    if (Number(r.headers.get('content-length')) > LIMITE_FOTO) throw new ErroDeSpec(`A imagem ${s} passa de 12 MB.`);
+    bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length > LIMITE_FOTO) throw new ErroDeSpec(`A imagem ${s} passa de 12 MB.`);
+  } else throw new ErroDeSpec('Faltou a "imagem": mande o link https da foto ou "data:image/...;base64,...". Sem link, use renderizar_vistas com "camera" no ângulo da foto e compare no olho.');
+  try {
+    const { data, info } = await sharp(bytes).rotate().resize(900, 900, { fit: 'inside', withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    return { w: info.width, h: info.height, rgba: new Uint8Array(data) };
+  } catch {
+    throw new ErroDeSpec('Não consegui ler a imagem. Mande um PNG, JPG ou WebP.');
   }
 }
 
@@ -202,7 +236,7 @@ export function recursos(spec: Spec): string[] {
     for (const p of [l ?? []].flat()) {
       if (!p || typeof p !== 'object') continue;
       for (const k of OPERADORES) if (p[k]) r.add(k);
-      if (['varredura', 'massa', 'humano', 'decalque', 'rachada', 'aneis', 'lamina'].includes(p.tipo)) r.add(p.tipo);
+      if (['varredura', 'massa', 'humano', 'pano', 'decalque', 'rachada', 'aneis', 'lamina'].includes(p.tipo)) r.add(p.tipo);
       for (const k of ['partes', 'cortar', 'intersectar']) anda(p[k]);
     }
   };

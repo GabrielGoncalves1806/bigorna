@@ -57,8 +57,8 @@
     },
     {
      "nome": "tufos",
-     "resumo": "pelo grosso esculpido: estatueta, juba, desenho",
-     "texto": "- \"tufos\" = pelo GROSSO, de forma, em mechas gordas que se sobrepõem (estatueta, juba, bicho de desenho; fio fino e realista é \"pelo\"): {\"de\":[x,y,z]} = de onde corre, ou \"sentido\":[x,y,z], ou \"caminho\":[[x,y,z],...] = segue a linha (rabo). \"comprimento\" em m: 0.05 ou [perto,longe]; \"largura\" em m (padrão 0.44 do comprimento); \"levantar\" 0-1 = quanto a ponta sai (0.4; juba 0.6), \"curva\" 0-1 (0.3), \"densidade\" (1), \"evitar\" como no \"pelo\", \"riscos\" 0-1 = pincelada (0.7; 0 = lisa). Nasce na cor da \"pintura\". Até 1500 por peça, ~80 triângulos cada. Uma peça por região, cada uma com o seu sentido e tamanho: rosto, juba, tronco, coxa, rabo."
+     "resumo": "pelo grosso esculpido: juba, estatueta",
+     "texto": "- \"tufos\" = pelo GROSSO, de forma, em mechas gordas sobrepostas (estatueta, juba, desenho; fio fino é \"pelo\"): {\"de\":[x,y,z]} = de onde corre, ou \"sentido\":[x,y,z], ou \"caminho\":[[x,y,z],...] = segue a linha (rabo). \"comprimento\" m: 0.05 ou [perto,longe]; \"largura\" m (0.44 do comprimento); \"levantar\" 0-1 = ponta pra fora (0.4; juba 0.6), \"curva\" 0-1, \"densidade\" (1), \"evitar\" como no \"pelo\", \"riscos\" 0-1 = pincelada (0.7; 0 lisa). Leva a cor da \"pintura\". 80 triângulos cada. Uma peça por região: rosto, juba, tronco, rabo."
     },
     {
      "nome": "pintura",
@@ -118,7 +118,8 @@
    "usa": [
     "grade",
     "decalque",
-    "rocha"
+    "rocha",
+    "pano"
    ],
    "pecas": [
     {
@@ -214,6 +215,11 @@
      "nome": "cinta",
      "resumo": "fita achatada: cinto, alça, correia",
      "texto": "- \"cinta\": FITA achatada por \"pontos\":[[x,y,z],...] (alça, cinto, cordão de crachá, correia, faixa): [largura, espessura]. Sem \"virada\" a fita abraça (cinto, alça de mochila); \"virada\":[x,y,z] aponta a face larga pra lá (deitada no peito: [0,0,1]). \"fechada\":true fecha o laço."
+    },
+    {
+     "nome": "pano",
+     "resumo": "tecido: toalha, capa, cortina",
+     "texto": "- \"pano\": tecido por física: cai e dobra sozinho. \"tamanho\":[largura, comprimento]. COBRIR: \"sobre\":\"mesa\" ou [\"mesa\",\"vaso\"] = peças do MESMO grupo; o chão (y=0) também segura. PENDURAR: \"preso\":\"cima\"|\"cantos\"|[[u,v],...] (0-1; v=0 é em cima), com \"rot\":[90,0,0] pra começar em pé. \"franzir\" 0-0.8 (cortina 0.4), \"vento\":[x,y,z] (bandeira: 3 a 8), \"rigidez\" 0-1 (0.12; seda 0.02, lona 0.6), \"redondo\" 0-1 (cantos), \"espessura\" (0.003; 0 pesa metade), \"semente\" = outro caimento, \"detalhe\" 0.4-2 (1 = 45 mil triângulos)."
     },
     {
      "nome": "decalque",

@@ -1,7 +1,7 @@
 /* Desenha FRENTE, LADO, TOPO e 3/4 sem navegador nem placa de vídeo, pra IA olhar o que fez. Mesmas câmeras da folha da página. */
 (function(raiz,f){if(typeof module==='object'&&module.exports)module.exports=f();else raiz.BigornaVistas=f()})(typeof self!=='undefined'?self:this,function(){
 'use strict';
-var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000',C:'3C404040403C',M:'446C54444444',' ':'000000000000',',':'000000001020','0':'384C54644438','1':'103010101038','2':'38440810207C','5':'7C4078044438','6':'384078444438','7':'7C0408102020','8':'384438444438','9':'3844443C0438'};
+var LETRA={F:'7C4078404040',R:'784478504844',E:'7C407840407C',N:'4464544C4444',T:'7C1010101010',L:'40404040407C',A:'3844447C4444',D:'784444444478',O:'384444444438',P:'784478404040','3':'780838080878','4':'44447C040404','/':'040810204000',C:'3C404040403C',M:'446C54444444',' ':'000000000000',',':'000000001020','0':'384C54644438','1':'103010101038','2':'38440810207C','5':'7C4078044438','6':'384078444438','7':'7C0408102020','8':'384438444438','9':'3844443C0438',B:'784478444478',I:'381010101038',U:'444444444438',S:'384038044438','%':'64680810264C'};
 var FUNDO=[.29,.32,.37];
 function criar(THREE){
   var LIN=new Float32Array(256);for(var li=0;li<256;li++)LIN[li]=Math.pow(li/255,2.2);
@@ -37,8 +37,8 @@ function criar(THREE){
       var tx=m.map&&m.map.image&&m.map.image.data&&g.attributes.uv?{w:m.map.image.width,h:m.map.image.height,d:m.map.image.data,uv:g.attributes.uv.array,rep:m.map.wrapS===THREE.RepeatWrapping,corte:m.alphaTest>0?m.alphaTest*255:0}:null;
       if(tx&&tx.rep)tx.mip=menores(m.map.image);
       /* relevo e brilho: a luz é refeita em cada pixel */
-      var rv=null;if(tx&&(m.normalMap||m.roughnessMap)){
-        rv={so:cr1&&cr1.array,N:new Float32Array(n*3),al:[m.color.r,m.color.g,m.color.b],em:[e.r*ei,e.g*ei,e.b*ei],n:m.normalMap&&menores(m.normalMap.image),b:m.roughnessMap&&menores(m.roughnessMap.image),r:m.roughness,m:m.metalness};
+      var rv=null,liso=!tx&&!map&&m.roughness<.6&&!(m.transparent&&m.opacity<1);if(tx&&(m.normalMap||m.roughnessMap)||liso){
+        rv={so:cr1&&cr1.array,N:new Float32Array(n*3),al:[m.color.r,m.color.g,m.color.b],em:[e.r*ei,e.g*ei,e.b*ei],n:tx&&m.normalMap&&menores(m.normalMap.image),b:tx&&m.roughnessMap&&menores(m.roughnessMap.image),r:m.roughness,m:m.metalness};
         for(i=0;i<n;i++){v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize();rv.N[i*3]=v.x;rv.N[i*3+1]=v.y;rv.N[i*3+2]=v.z}
       }
       L.push({P:P,C:C,T:tx,R:rv,I:g.index&&g.index.array,n:g.index?g.index.count:n,a:m.transparent?m.opacity:1,dois:m.side===THREE.DoubleSide});
@@ -140,7 +140,28 @@ function criar(THREE){
     for(var y=0;y<W;y++)for(var x=0;x<W;x++)for(var h=0;h<3;h++){var q=(y*ss*W*ss+x*ss)*3+h;px[(y*W+x)*4+h]=srgb((b[q]+b[q+3]+b[q+r]+b[q+r+3])/4)*255}
     return {largura:W,altura:W,rgba:px};
   }
-  return {folha:folha,capa:capa};
+  /* Câmera de qualquer ângulo. giro: 0 = de frente, 90 = do lado +X, 180 = de costas; altura: graus acima do chão; lente: graus (menor = mais achatado).
+     Com "ponto" e "raio", chega perto daquele lugar */
+  function camera(box,o){
+    var c=o.ponto?new THREE.Vector3().fromArray(o.ponto):box.getCenter(new THREE.Vector3()),R=Math.max(.002,o.ponto?+o.raio||.2:box.getSize(new THREE.Vector3()).length()/2),fov=Math.max(5,Math.min(90,+o.lente||30)),g=(+o.giro||0)*Math.PI/180,a=Math.max(-89.9,Math.min(89.9,+o.altura||0))*Math.PI/180,d=R/Math.sin(fov*Math.PI/360)*1.02,
+      cam=new THREE.PerspectiveCamera(fov,1,Math.max(d-R*(o.ponto?1:1.1),d*.02),d+(o.ponto?box.getSize(new THREE.Vector3()).length()+R:R*1.1));
+    cam.position.set(Math.sin(g)*Math.cos(a),Math.sin(a),Math.cos(g)*Math.cos(a)).multiplyScalar(d).add(c);cam.lookAt(c);cam.updateMatrixWorld(true);cam.updateProjectionMatrix();
+    return {cam:cam,dist:d,mvp:new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorld.clone().invert())};
+  }
+  /* zoom e deslocamento na imagem pronta: [z,x,y,inclina], em meia largura do quadro; inclina em graus, pra esquerda */
+  function enquadra(mvp,e){var a=(e[3]||0)*Math.PI/180,c=e[0]*Math.cos(a),s=e[0]*Math.sin(a);return mvp.clone().premultiply(new THREE.Matrix4().set(c,-s,0,e[1],s,c,0,e[2],0,0,1,0,0,0,0,1))}
+  /* Uma vista só. Sem "ponto" nem "enquadre", o modelo enche o quadro com folga */
+  function cena(root,o){
+    var W=Math.max(64,Math.min(1536,Math.round(o.lado||768))),ss=2,box=new THREE.Box3().setFromObject(root);if(box.isEmpty())return null;
+    var L=coleta(root),k=camera(box,o),e=o.enquadre,v=new THREE.Vector3(),x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    if(!e&&!o.ponto){L.forEach(function(m){for(var i=0;i<m.P.length;i+=3){v.set(m.P[i],m.P[i+1],m.P[i+2]).applyMatrix4(k.mvp);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);y0=Math.min(y0,v.y);y1=Math.max(y1,v.y)}});var z=1.8/Math.max(x1-x0,y1-y0,1e-6);e=[z,-z*(x0+x1)/2,-z*(y0+y1)/2]}
+    var mvp=e?enquadra(k.mvp,e):k.mvp,b=tela(L,mvp,W*ss,k.cam),px=new Uint8Array(W*W*4).fill(255),r=W*ss*3;
+    for(var y=0;y<W;y++)for(var x=0;x<W;x++)for(var h=0;h<3;h++){var q=(y*ss*W*ss+x*ss)*3+h;px[(y*W+x)*4+h]=srgb((b[q]+b[q+3]+b[q+r]+b[q+r+3])/4)*255}
+    return {largura:W,altura:W,rgba:px,mvp:mvp,dist:k.dist,enquadre:e};
+  }
+  /* texto em pixels, pra outras folhas usarem a mesma letra */
+  function escrever(px,W,txt,x0,y0,z,cor){String(txt).split('').forEach(function(ch){var g=LETRA[ch]||'';for(var l=0;l<6;l++){var bits=parseInt(g.substr(l*2,2),16);for(var k=0;k<7;k++)if(bits>>(6-k)&1)for(var y=0;y<z;y++)for(var x=0;x<z;x++){var o=((y0+l*z+y)*W+x0+k*z+x)*4;px[o]=cor[0];px[o+1]=cor[1];px[o+2]=cor[2]}}x0+=z*7})}
+  return {folha:folha,capa:capa,cena:cena,camera:camera,enquadra:enquadra,escrever:escrever};
 }
 return {criar:criar};
 });

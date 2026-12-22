@@ -183,6 +183,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
 .pal label{display:block;font-size:11px;color:var(--mute);text-align:center;overflow-wrap:anywhere;line-height:1.2}
 .pal input{display:block;width:100%;height:26px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:2px;margin-bottom:3px;cursor:pointer}
 #sheet{display:block;width:100%;aspect-ratio:1;border-radius:7px;background:var(--field)}
+#cmp{display:block;width:100%;border-radius:7px}#cmp[hidden]{display:none}#cmpTxt{white-space:pre-line;font-size:12.5px;margin:0}#cmpTxt:empty{display:none}#cmpBox.velho #cmp{opacity:.45}#cmpBox input[type=range]{flex:1}
 #nodelist{margin:8px 0 0;padding:0;list-style:none;font:12px/1.7 var(--font-m);color:var(--mute);overflow:auto}
 .saved{list-style:none;margin:8px -6px 0;padding:0}
 .saved li{display:flex;align-items:center;border-radius:7px}
@@ -248,7 +249,7 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
       <div class="puxa" id="puxaE" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Largura do painel da esquerda" title="Arraste pra mudar a largura. Dois cliques voltam ao padrão."></div>
       <div class="blk grows">
         <div class="head"><h2>Hierarquia</h2><button class="btn ghost" id="tFold" type="button" style="height:24px">Recolher tudo</button></div>
-        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>humano</option><option>cinta</option><option>varredura</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
+        <div class="srow"><select class="field" id="nType" aria-label="Tipo de peça"><option>caixa</option><option>cilindro</option><option>esfera</option><option>cone</option><option>afunilada</option><option>almofada</option><option>moldura</option><option>engrenagem</option><option>rachada</option><option>lamina</option><option>aneis</option><option>malha</option><option>toro</option><option>rocha</option><option>organico</option><option>massa</option><option>humano</option><option>pano</option><option>cinta</option><option>varredura</option><option>decalque</option><option>folhas</option></select><button class="btn" id="nAdd" type="button" title="Adicionar peça">+ Peça</button><button class="btn" id="nGrp" type="button" title="Adicionar grupo">+ Grupo</button></div>
         <input class="field" id="tFind" type="search" placeholder="Buscar peça" aria-label="Buscar peça" autocomplete="off">
         <ul class="tlist" id="tlist"></ul>
         <div class="srow">
@@ -420,6 +421,18 @@ summary{cursor:pointer;font-weight:500;border-radius:4px}
       <div class="pane" id="p_vistas" role="tabpanel" aria-labelledby="t_vistas" hidden>
         <section class="blk"><canvas id="sheet" width="1024" height="1024"></canvas>
         <p class="note">É isso que a IA vê no refino. Pra outra IA, clica com o botão direito e copia a imagem.</p></section>
+        <section class="blk stack" id="cmpBox">
+          <h2>Comparar com a foto</h2>
+          <p class="hint">Põe a imagem de referência: ele acha de que ângulo ela foi tirada e mostra onde o modelo não bate. Fundo liso ou transparente funciona melhor. A foto não sai do teu navegador.</p>
+          <canvas id="cmp" hidden></canvas>
+          <p id="cmpTxt" role="status"></p>
+          <div id="cmpAng" class="stack" hidden>
+            <div class="line"><label class="f" for="cmpGiro" style="margin:0">Giro</label><input type="range" id="cmpGiro" min="-180" max="180" step="1"></div>
+            <div class="line"><label class="f" for="cmpAlt" style="margin:0">Altura</label><input type="range" id="cmpAlt" min="-30" max="89" step="1"></div>
+          </div>
+          <input type="file" id="cmpFile" accept="image/png,image/jpeg,image/webp" hidden>
+          <div class="row"><button class="btn primary" id="cmpPoe" type="button">Escolher foto</button><button class="btn" id="cmpAcha" type="button" title="Procura o ângulo de novo" hidden>Achar ângulo</button><button class="btn" id="cmpCopia" type="button" title="Foto, modelo e diferença, pra mandar pra tua IA" hidden>Copiar imagem</button><button class="btn ghost" id="cmpFora" type="button" hidden>Tirar foto</button></div>
+        </section>
       </div>
 
       <div class="pane" id="p_spec" role="tabpanel" aria-labelledby="t_spec" hidden>
@@ -523,6 +536,7 @@ function showTab(k){
   var marca=function(t,on){$('t_'+t).setAttribute('aria-selected',String(on));$('t_'+t).tabIndex=on?0:-1};
   TABS.forEach(function(t){marca(t,t===k);if(t!=='gerar')$('p_'+t).hidden=t!==k});
   MODOS.forEach(function(t){marca(t,t===modo);$('p_'+t).hidden=k!=='gerar'||t!==modo});
+  if(k==='vistas'&&typeof CMP!=='undefined')cmpAgenda();
   $('modo').hidden=k!=='gerar';$('t_gerar').setAttribute('aria-controls','p_'+modo);
 }
 [TABS,MODOS].forEach(function(l){l.forEach(function(k,i){
@@ -711,7 +725,7 @@ function applySpec(spec,o){
   o=o||{};
   if(!o.noHist&&S.spec){S.hist.push(JSON.stringify(S.spec));if(S.hist.length>60)S.hist.shift()}
   var r=buildSpec(spec);
-  S.spec=spec;if(o.novo||o.fit)freshTree(spec);$('specTxt').value=specAberta(spec);specResumo(spec);
+  S.spec=spec;cmpAgenda();if(o.novo||o.fit)freshTree(spec);$('specTxt').value=specAberta(spec);specResumo(spec);
   setModel(r.root,{kind:'spec',clips:buildClips(spec,r.root,r.warns),label:slug(spec.nome||'maquina')+'.glb',fit:o.fit,example:o.example});
   var falta=M.fotosDe(spec).some(function(u){return !M.IMAGENS[u]});
   r.warns.forEach(function(w){if(!falta||!/não foi carregada/.test(w))log(w,'warn')});if(falta)esperaFotos(spec);
@@ -858,7 +872,7 @@ function curSpec(){ensureNames(S.spec.partes);return JSON.stringify(Object.assig
 /* Versão curta pra outra IA: ela já leu o guia nessa mesma conversa, então o kit não vai de novo. */
 function fixText(){
   return 'Corrija o modelo atual pra ficar fiel às referências, com o mesmo kit e as mesmas regras do guia que já te mandei. Se eu anexei a folha 2x2, ela é o modelo ATUAL (FRENTE, LADO, TOPO, 3/4).\n'
-  +briefText()+'\nSPEC ATUAL:\n'+curSpec()+'\n\n'+PATCH;
+  +briefText()+medido()+'\nSPEC ATUAL:\n'+curSpec()+'\n\n'+PATCH;
 }
 function refinePrompt(){
   var names=refNames();
@@ -1841,6 +1855,7 @@ $('nAdd').addEventListener('click',function(){var t=$('nType').value;
   if(t==='decalque')return addNode({nome:'decalque_'+(++NC),tipo:'decalque',tamanho:[.12,0],paleta:{a:'#e8701e',b:'#1c1d21'},pixels:['..aaaa..','.aaaaaa.','aabaabaa','aaaaaaaa','abaaaaba','aabbbbaa','.aaaaaa.','..aaaa..'],pos:[0,.12,0]});
   if(t==='varredura')return addNode({nome:'varredura_'+(++NC),tipo:'varredura',perfil:[[-.04,0],[0,.04],[.04,0],[0,-.03]],pontos:[[0,.05,0],[0,.22,.06],[0,.32,.2]],escala_perfil:[1,.15],pos:[0,0,0],material:$('dMat').value||'osso'});
   if(t==='cinta')return addNode({nome:'cinta_'+(++NC),tipo:'cinta',tamanho:[.03,.004],pontos:[[-.15,.02,0],[-.08,.12,0],[.08,.12,0],[.15,.02,0]],virada:[0,0,1],pos:[0,0,0],material:$('dMat').value||'tecido'});
+  if(t==='pano'){/* com uma peça escolhida, cai em cima dela */var cr=curRef(),alvo=cr&&cr.n;return addNode(Object.assign({nome:'pano_'+(++NC),tipo:'pano',tamanho:[.8,.8],material:{cor:'#b3201a',rugosidade:.4}},alvo&&alvo.nome&&alvo.tipo!=='pano'&&alvo.tipo!=='grupo'?{sobre:alvo.nome}:{pos:[0,.9,0],rot:[90,0,0],preso:'cima',franzir:.3}))}
   if(t==='humano')return addNode({nome:'humano_'+(++NC),tipo:'humano',altura:1.7,pose:{base:'parado'},pos:[0,0,0],material:{cor:'#d6946f',rugosidade:.6}});
   if(t==='massa')return addNode({nome:'massa_'+(++NC),tipo:'massa',fusao:.06,bolas:[[0,0,0,.12],[.13,.05,0,.08]],tubos:[[[0,0,0,.07],[0,-.2,.02,.045]]],pos:[0,.25,0],material:$('dMat').value||'grafite'});
   addNode({nome:t+'_'+(++NC),tipo:t,tamanho:sz.slice(),pos:[0,t==='folhas'?0:(t==='esfera'||t==='toro'?sz[0]:sz[1]/2),0],material:$('dMat').value||'grafite'})});
@@ -2046,6 +2061,37 @@ document.addEventListener('keydown',function(e){
 });
 setMode('orbit');
 
+/* ---------- comparar com a foto: tudo no navegador (motor/comparar.js) ---------- */
+var CMP={foto:null,r:null,de:'',fixo:null,t:0,lib:null,vez:0};
+function cmpLib(){return CMP.lib||(CMP.lib=['vistas','comparar'].reduce(function(p,n){return p.then(function(){return new Promise(function(ok,no){var e=document.createElement('script');e.src='motor/'+n+'.js';e.onload=ok;e.onerror=no;document.head.appendChild(e)})})},Promise.resolve()).then(function(){return BigornaComparar.criar(THREE,BigornaVistas.criar(THREE))}).catch(function(e){CMP.lib=null;throw e}))}
+function cmpNome(k){var n=M.nodeRef(S.spec,k.split('.').map(Number)).n;return n&&M.addrOf(S.spec,n)}
+/* imagem (arquivo ou data URL) em pixels, com no máximo 900 de lado */
+async function cmpPixels(src){
+  var i=new Image(),u=typeof src==='string'?src:URL.createObjectURL(src);i.src=u;await i.decode();var k=Math.min(1,900/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.naturalWidth*k));c.height=Math.max(1,Math.round(i.naturalHeight*k));var x=c.getContext('2d');x.drawImage(i,0,0,c.width,c.height);if(u!==src)URL.revokeObjectURL(u);
+  return {w:c.width,h:c.height,rgba:x.getImageData(0,0,c.width,c.height).data};
+}
+/* mudou o modelo ou abriu a aba: mede de novo, se tiver foto e alguém olhando */
+function cmpAgenda(){if(typeof CMP==='undefined'||!CMP.foto)return;$('cmpBox').classList.add('velho');clearTimeout(CMP.t);if(!$('p_vistas').hidden)CMP.t=setTimeout(cmpRoda,350)}
+async function cmpRoda(){
+  if(!CMP.foto||S.kind!=='spec'||!S.spec)return;
+  if($('cmpBox').classList.contains('velho')===false&&CMP.de===curSpec()&&!CMP.fixo)return;
+  var vez=++CMP.vez;$('cmpTxt').textContent='Medindo…';stopAnim();
+  try{
+    var C=await cmpLib();if(M.precisaHumano(S.spec))await pedeHumano(S.spec);await new Promise(function(r){requestAnimationFrame(function(){setTimeout(r,20)})});if(vez!==CMP.vez||!CMP.foto)return;
+    var r=C.comparar(holder,CMP.foto,Object.assign({nome:cmpNome},CMP.fixo));if(!r){$('cmpTxt').textContent='Sem modelo pra comparar.';return}
+    CMP.r=r;CMP.txt=C.texto(r);CMP.de=curSpec();var c=$('cmp');c.width=r.largura;c.height=r.altura;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer),r.largura,r.altura),0,0);
+    c.hidden=false;$('cmpTxt').textContent=CMP.txt;$('cmpGiro').value=r.camera.giro;$('cmpAlt').value=r.camera.altura;['cmpAng','cmpAcha','cmpCopia','cmpFora'].forEach(function(k){$(k).hidden=false});$('cmpPoe').textContent='Trocar foto';$('cmpPoe').classList.remove('primary');$('cmpBox').classList.remove('velho');
+  }catch(e){$('cmpTxt').textContent='Não consegui comparar'+(e&&e.message?' ('+e.message+')':'')+'.'}
+}
+/* o que vai junto na correção pra IA */
+function medido(){return typeof CMP!=='undefined'&&CMP.r&&CMP.r.semelhanca!=null&&CMP.de===curSpec()?'\nMEDIDO CONTRA A FOTO (corrija isto primeiro):\n'+CMP.txt+'\n':''}
+$('cmpPoe').addEventListener('click',function(){$('cmpFile').click()});
+$('cmpFile').addEventListener('change',async function(){var f=this.files[0];this.value='';if(!f)return;try{CMP.foto=await cmpPixels(f)}catch(e){log('Não consegui abrir essa imagem.','bad');return}CMP.fixo=null;$('cmpBox').classList.add('velho');cmpRoda()});
+['cmpGiro','cmpAlt'].forEach(function(k){$(k).addEventListener('change',function(){CMP.fixo={giro:Number($('cmpGiro').value),altura:Number($('cmpAlt').value)};$('cmpBox').classList.add('velho');cmpRoda()})});
+$('cmpAcha').addEventListener('click',function(){CMP.fixo=null;$('cmpBox').classList.add('velho');cmpRoda()});
+$('cmpFora').addEventListener('click',function(){CMP.foto=CMP.r=CMP.fixo=null;CMP.vez++;$('cmpTxt').textContent='';['cmp','cmpAng','cmpAcha','cmpCopia','cmpFora'].forEach(function(k){$(k).hidden=true});$('cmpPoe').textContent='Escolher foto';$('cmpPoe').classList.add('primary');$('cmpBox').classList.remove('velho')});
+$('cmpCopia').addEventListener('click',function(){$('cmp').toBlob(function(b){try{navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(function(){log('Comparação copiada. Cola na conversa com a tua IA, junto com a correção.','ok')},function(){log('Não consegui copiar sozinho. Clica com o botão direito na imagem e copia.','warn')})}catch(e){log('Este navegador não copia imagem. Clica com o botão direito nela.','warn')}})});
+
 /* ---------- guia pra outra IA ---------- */
 function copyOut(t,msg){
   var done=function(){$('guideBox').hidden=true;log(msg,'ok')};
@@ -2194,10 +2240,11 @@ async function gptRun(fix){
   try{
     if(fix){
       stopAnim();await makeSheet();imgs.push($('sheet').toDataURL('image/jpeg',.9));
+      var med='';if(nref)try{var CC=await cmpLib(),cr=CC.comparar(holder,await cmpPixels(refs[0]),{nome:cmpNome});if(cr&&cr.semelhanca!=null)med='MEDIDO CONTRA A PRIMEIRA REFERÊNCIA:\n'+CC.texto(cr)+'\n'}catch(e){}
       task='TAREFA: corrigir o modelo atual.\n'+(nref?'As primeiras '+nref+' imagens são as REFERÊNCIAS. ':'')+'A '+(nref?'ÚLTIMA imagem':'imagem')+' é a folha 2x2 do modelo ATUAL (FRENTE, LADO, TOPO, 3/4).\n'
         +(ask?'Pedido original: '+ask+'\n':'')+(G.ref.falas.length?'Correções já pedidas antes (não desfaça): '+G.ref.falas.slice(-5).join(' | ')+'\n':'')
         +(bad?'O QUE FICOU RUIM, resolva isto primeiro: '+bad+'\n':'Compare com as referências e corrija o que mais difere.\n')
-        +'Mexa só no que foi pedido.\n\nSPEC ATUAL:\n'+curSpec()+'\n\n'+PATCH;
+        +med+'Mexa só no que foi pedido.\n\nSPEC ATUAL:\n'+curSpec()+'\n\n'+PATCH;
     }else{
       task='TAREFA: criar um modelo novo.\n'+(nref?'As imagens são referência do objeto'+(nref>1?' (o mesmo objeto, em vistas ou detalhes diferentes)':'')+'.\n':'Não há imagem: use só a descrição e decida o resto com bom gosto.\n')+(ask?'PEDIDO: '+ask+'\n':'')
         +'Meça as proporções e liste as partes antes de montar.\nResponda SÓ com JSON neste formato:\n{"analise":{"proporcao_LxAxP":[x,y,z],"partes_vistas":["..."]},"nome":"nome_do_objeto","materiais":{"meu_material":{"cor":"#8A5A33","rugosidade":0.8}},"partes":[{...}]}';

@@ -163,6 +163,10 @@ is(tem(valida({ partes: [cx('a', [0, 100, 0], { tamanho: [200, 200, 200] })] }),
   is(faixa(X(0)) > 40 && faixa(X(-.5)) < 15, 'vistas mostram o veio da madeira, e a caixa sem textura continua lisa', [faixa(X(0)), faixa(X(-.5))]) }
 
 console.log('vistas');
+{ /* cetim, plástico e verniz: o brilho desenha a dobra. Sem ele a IA vê uma mancha chapada */
+  const claro = r => { const m = monta({ partes: [{ nome: 'b', tipo: 'esfera', lados: 32, tamanho: [.3], pos: [0, .3, 0], material: { cor: '#c01010', rugosidade: r } }] }), f = Vistas.criar(T).cena(m.root, { lado: 200, giro: 20, altura: 20 }); let v = 0; for (let y = 50; y < 150; y++) for (let x = 50; x < 150; x++) v = Math.max(v, f.rgba[(y * 200 + x) * 4 + 1]); return v };
+  is(claro(.25) > claro(.95) + 40, 'peça lisa e polida mostra o brilho, e a fosca não', [claro(.25), claro(.95)]);
+}
 {
   const cor = (f, x, y) => [...f.rgba.slice((y * f.largura + x) * 4, (y * f.largura + x) * 4 + 3)], m = monta({ partes: [cx('vermelha', [.3, .2, 0], { material: '#ff0000' }), cx('azul', [-.3, .2, 0], { material: '#0000ff' }), { nome: 'pino', tipo: 'caixa', tamanho: [.1, .1, .3], pos: [0, .2, .3], material: '#00ff00' }] }), f = Vistas.criar(T).folha(m.root, 512);
   const meio = 128, px = .5 / f.quadro_m * 256, dom = c => c.indexOf(Math.max(...c));

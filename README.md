@@ -33,7 +33,8 @@ Fica em `/api/mcp` (Streamable HTTP). A spec vai e volta em cada chamada; só `p
 | `validar_spec` | Tipo ou material desconhecido, peça flutuando, enterrada ou escondida, escala absurda |
 | `criar_modelo` | Resumo, problemas e GLB em base64 (`incluir_glb: false` pula o arquivo) |
 | `aplicar_patch` | Aplica só o que muda e devolve a spec corrigida |
-| `renderizar_vistas` | Imagem com FRENTE, LADO, TOPO e 3/4 |
+| `renderizar_vistas` | Imagem com FRENTE, LADO, TOPO e 3/4, ou uma vista só de qualquer ângulo (`camera`) |
+| `comparar` | Acha de que ângulo a foto de referência foi tirada, põe foto e modelo lado a lado e mede onde a silhueta não bate, peça por peça |
 | `listar_exemplos`, `pegar_exemplo` | Specs prontas de referência |
 | `publicar_modelo` | Guarda a spec no banco e põe na galeria, com capa gerada sozinha |
 | `listar_publicados`, `pegar_publicado` | Modelos da galeria, pra continuar a partir de um deles |
@@ -125,6 +126,8 @@ Forma livre, quando as peças prontas não bastam:
 
 Pelo, na peça: **`"pelo"`** planta fio fino e realista; **`"tufos"`** planta mecha gorda esculpida, de estatueta ou desenho. Os dois seguem um sentido, nascem na cor da `pintura` e animam junto com a peça.
 
+Tecido: **`pano`** cai por física em cima de outra peça (`"sobre"`) ou pende dos pontos presos (`"preso"`): toalha, capa, cortina, bandeira. As dobras saem sozinhas.
+
 Low poly, na peça, no grupo ou na raiz da spec: **`"facetado": true`** deixa cada triângulo chapado, e **`"variar_cor": true`** dá um tom diferente pra cada face (no GLB; o FBX não leva).
 
 Material realista, com textura escaneada (cor, relevo e aspereza). Vale o que está em [`public/texturas/`](public/texturas) ou um link de JPG ou PNG:
@@ -140,6 +143,7 @@ Medidas em metros, Y pra cima, frente em +Z. A lista completa de peças está no
 - **Gerar, copiar e colar:** marca o que vai ser (pessoa, máquina, natureza...), descreve o modelo, copia o pedido, manda pra tua IA com as imagens e cola a resposta ali mesmo. **Copiar correção** pede só o que muda.
 - **Gerar, direto com o GPT:** gera e corrige pela API da OpenAI com a tua chave, que só é enviada pra `api.openai.com`. Fica guardada no navegador, sem criptografia, se marcar "Lembrar".
 - **Seleção:** `⌘` ou `Ctrl`+clique soma peças, no 3D ou na lista. `⌘G` agrupa. O botão direito move de grupo, troca o pivô, trava e anima.
+- **Comparar com a foto (aba Vistas):** escolhe a imagem de referência e ele mostra o que falta (vermelho) e o que sobra (azul). **Copiar correção** leva essas medidas junto. A foto não sai do navegador.
 - **Travar (`L`):** a peça não move, não apaga, e a correção da IA não mexe nela.
 - **Painéis:** arrasta a borda pra mudar a largura; dois cliques voltam ao padrão.
 - **Animar:** girar, balançar, deslizar e pulsar.
@@ -164,7 +168,8 @@ public/motor/bigorna.js    spec -> peças -> GLB/FBX, correção e animação (n
 guia/*.md                  o que a IA precisa saber: base e um arquivo por tema, com a receita
 public/motor/guia.js       monta o guia com os temas escolhidos (lê temas.js, gerado de guia/)
 public/motor/validar.js    problemas da spec
-public/motor/vistas.js     desenha as 4 vistas e a capa sem navegador
+public/motor/vistas.js     desenha as 4 vistas, a capa e qualquer ângulo, sem navegador
+public/motor/comparar.js   compara o modelo com a foto de referência (navegador e Node)
 lib/  app/api/             servidor MCP, banco e galeria
 exemplos/  test/
 ```
@@ -177,6 +182,7 @@ Peça nova: a geometria entra em `makePart` e o nome em `TIPOS` (`bigorna.js`), 
 node test/motor.mjs    # motor no Node, rápido
 npm run test:mcp       # compila e testa o servidor MCP
 npm test               # tudo
+npm run comparar -- modelo.spec.json foto.jpg saida.png   # compara com a foto
 ```
 
 O `npm test` completo usa Chrome, Blender e Godot instalados, porque confere cada peça exportada nos programas de destino. Caminhos alternativos nas variáveis `CHROME`, `BLENDER` e `GODOT`. `node scripts/fotos.mjs` refaz as imagens deste README.

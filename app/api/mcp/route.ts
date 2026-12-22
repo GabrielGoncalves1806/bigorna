@@ -2,7 +2,7 @@ import { createMcpHandler } from 'mcp-handler';
 import { z } from 'zod';
 import { comToken } from '../../../lib/auth';
 import { listar, pegar, SemBanco } from '../../../lib/banco';
-import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerSpec, montar, recursos, TEMAS, textoDaSpec } from '../../../lib/bigorna';
+import { baixarImagens, corrigir, ErroDeSpec, exemplos, guia, lerJson, lerReferencia, lerSpec, montar, recursos, TEMAS, textoDaSpec } from '../../../lib/bigorna';
 import { CATEGORIAS } from '../../../lib/categorias';
 import { publicar } from '../../../lib/galeria';
 
@@ -16,7 +16,7 @@ const spec = z.union([z.record(z.string(), z.any()), z.string()]).describe('Spec
 /** A spec vem em {"spec": ...}; quem manda a spec solta (com "partes" na raiz) também é atendido, em vez de levar um "Invalid input" sem explicação. */
 const daSpec = (a: any) => {
   if (a.spec !== undefined) return a.spec;
-  if (a.partes !== undefined) { const { tamanho, incluir_glb, foco, patch, titulo, categoria, substituir, ...s } = a; return s; }
+  if (a.partes !== undefined) { const { tamanho, incluir_glb, foco, camera, imagem, giro, altura, lente, patch, titulo, categoria, substituir, ...s } = a; return s; }
   throw new ErroDeSpec('Faltou a spec. Mande os argumentos como {"spec": {"nome": "...", "partes": [...]}}; a ferramenta guia mostra o formato da spec.');
 };
 const texto = (t: unknown) => ({ type: 'text' as const, text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) });
@@ -82,16 +82,35 @@ const handler = createMcpHandler(
 
     server.registerTool('renderizar_vistas', {
       title: 'Renderizar vistas',
-      description: 'Imagem 2x2 do modelo (FRENTE, LADO, TOPO, 3/4) pra comparar com a referência e corrigir. As vistas retas trazem uma régua com a medida. Use foco pra enquadrar só uma peça ou grupo (peça pequena perto de outra grande).',
+      description: 'Imagem 2x2 do modelo (FRENTE, LADO, TOPO, 3/4) pra comparar com a referência e corrigir. As vistas retas trazem uma régua com a medida. Use foco pra enquadrar só uma peça ou grupo (peça pequena perto de outra grande), e camera pra ver do mesmo ângulo da foto de referência ou bem de perto.',
       inputSchema: z.object({
         spec: spec.optional(),
         tamanho: z.number().int().min(256).max(1536).default(1024).describe('lado da imagem em pixels'),
         foco: z.string().optional().describe('endereço da peça ou do grupo a enquadrar, como "cracha" ou "grupo/peca"; o que fica na frente dele é cortado'),
+        camera: z.object({ giro: z.number().default(30).describe('graus em volta: 0 = de frente, 90 = do lado +X, 180 = de costas, -90 = do lado -X'), altura: z.number().min(-89).max(89).default(15).describe('graus acima do chão; 90 = de cima'), lente: z.number().min(5).max(90).default(30).describe('graus de abertura; menor achata, maior distorce'), ponto: z.array(z.number()).length(3).optional().describe('[x,y,z] pra olhar de perto, com raio'), raio: z.number().positive().optional().describe('quanto cabe em volta do ponto, em metros') }).optional().describe('uma vista só, deste ângulo, no lugar das quatro'),
       }).loose(),
       annotations: { readOnlyHint: true },
     }, async (a) => tentar(async () => {
-      const m = montar(await baixarImagens(lerSpec(daSpec(a)))), v = m.vistas(a.tamanho, a.foco);
+      const m = montar(await baixarImagens(lerSpec(daSpec(a))));
+      if (a.camera) return { content: [{ type: 'image', data: Buffer.from(m.cena({ ...a.camera, lado: a.tamanho })).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, camera: a.camera })] };
+      const v = m.vistas(a.tamanho, a.foco);
       return { content: [{ type: 'image', data: Buffer.from(v.png).toString('base64'), mimeType: 'image/png' }, texto({ resumo: m.resumo, quadro_m: v.quadro_m, regua_m: v.regua_m, ...(a.foco ? { foco: a.foco } : {}) })] };
+    }));
+
+    server.registerTool('comparar', {
+      title: 'Comparar com a foto',
+      description: 'Compara o modelo com a foto de referência: acha de que ângulo ela foi tirada, põe foto e modelo lado a lado e mede onde a silhueta não bate, peça por peça, em cm (vermelho = falta no modelo, azul = sobra). Use depois de montar e a cada correção, até as diferenças grandes sumirem. Mede só o contorno: cor e rosto, confira na imagem. Fundo liso ou transparente funciona melhor.',
+      inputSchema: z.object({
+        spec: spec.optional(),
+        imagem: z.string().optional().describe('link https da foto, ou data:image/...;base64,...'),
+        giro: z.number().optional().describe('só se o ângulo achado estiver errado: 0 = de frente, 90 = lado +X, 180 = costas'),
+        altura: z.number().min(-89).max(89).optional().describe('só se o ângulo achado estiver errado: graus acima do chão'),
+        lente: z.number().min(5).max(90).optional(),
+      }).loose(),
+      annotations: { readOnlyHint: true },
+    }, async (a) => tentar(async () => {
+      const foto = await lerReferencia(a.imagem), m = montar(await baixarImagens(lerSpec(daSpec(a)))), { png, ...r } = m.comparar(foto, { giro: a.giro, altura: a.altura, lente: a.lente });
+      return { content: [{ type: 'image', data: Buffer.from(png).toString('base64'), mimeType: 'image/png' }, texto(r)] };
     }));
 
     server.registerTool('listar_exemplos', {

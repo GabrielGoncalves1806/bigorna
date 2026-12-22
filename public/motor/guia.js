@@ -33,7 +33,7 @@ function indice(temas){
   var t=escolhe(temas);if(t===TODOS)return '';
   var tem=[].concat.apply([],t.map(nomesDe)),l=[];
   TODOS.forEach(function(x){x.pecas.concat(x.operadores).forEach(function(p){if(tem.indexOf(p.nome)<0)l.push('- "'+p.nome+'" ('+x.id+'): '+p.resumo)})});
-  return l.length?'\nTAMBÉM EXISTEM, fora do que foi escolhido (nome, tema e pra que serve). Se o modelo depender de uma, não chute os campos: peça o tema dela antes de montar.\n'+l.join('\n')+'\n':'';
+  return l.length?'\nTAMBÉM EXISTEM (nome, tema, pra que serve). Se precisar de uma, não chute os campos: peça o tema dela antes.\n'+l.join('\n')+'\n':'';
 }
 var KIT=kit(),RULES=regras();
 var PATCH='Responda SÓ com JSON contendo o que MUDA. Nunca repita peça nem campo que já está certo:\n'

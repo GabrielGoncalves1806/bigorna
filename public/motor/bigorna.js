@@ -1062,7 +1062,7 @@ function mapear(g,esc,seed,modo,auto){
 }
 /* Quem enrola a textura em volta do eixo Y */
 var ENROLA={cilindro:'cil',cone:'cil',aneis:'cil',esfera:'cil'};
-function encaixar(m,esc,seed,modo,auto){var g=m.geometry;m.geometry=mapear(g,esc,seed,modo,auto);if(g.index)g.dispose();m.userData.veste=['uv',esc,seed,modo||'plano',!!auto]}
+function encaixar(m,esc,seed,modo,auto){var g=m.geometry;if(m.userData.pano){if(!m.userData.veste){var uv=g.attributes.uv;for(var i=0;i<uv.array.length;i++)uv.array[i]/=esc;uv.needsUpdate=true}m.userData.veste=['pano'];return}m.geometry=mapear(g,esc,seed,modo,auto);if(g.index)g.dispose();m.userData.veste=['uv',esc,seed,modo||'plano',!!auto]}
 /* veste a malha com a textura do material; manchas da peça entram na mesma textura (o GLB só leva uma textura de cor) */
 function textureMesh(m,tx,stain,stainSize,seed,modo){
   var k=m.material.name,cells=stain?Math.max(1,Math.min(16,Math.round(tx.escala/Math.max(.002,stainSize)))):0,t=tx.foto?fotoTex(tx):textureTex(tx,stain,cells,m.material.roughness,m.material.color,m.material.metalness),id=k+'~tx'+t.cor.uuid;
@@ -1963,10 +1963,123 @@ function operar(o,p,montar,aviso){
   }finally{lixo.forEach(function(s){try{s.delete()}catch(e){}})}
 }
 /* Ordem de montagem: quem se espalha sobre um "alvo" espera ele ficar pronto, não importa a ordem escrita */
+/* ---------- pano: tecido de verdade, por física. Cai em cima de outras peças, ou pende dos pontos presos ---------- */
+/* Distância até a superfície, numa grade: perto dela é exata, longe só diz se está dentro ou fora */
+/* Um campo por sólido, e vale o menor: pé de mesa que entra no tampo não abre buraco */
+function campoSolido(LT){
+  var lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],i,j,k,cx=LT.map(function(T){var a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(var i=0;i<T.length;i++){var j=i%3;a[j]=Math.min(a[j],T[i]);b[j]=Math.max(b[j],T[i])}for(j=0;j<3;j++){lo[j]=Math.min(lo[j],a[j]);hi[j]=Math.max(hi[j],b[j])}return [a,b]});
+  var h=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2],.01)/52,o=lo.map(function(v){return v-3*h}),n=[0,1,2].map(function(a){return Math.ceil((hi[a]-lo[a])/h)+7}),nx=n[0],ny=n[1],R=new Float32Array(nx*ny*n[2]).fill(2.5*h),tri=new THREE.Triangle(),p=new THREE.Vector3(),q=new THREE.Vector3(),nm=new THREE.Vector3();
+  LT.forEach(function(T,u){
+    var w0=[0,1,2].map(function(c){return Math.max(0,Math.floor((cx[u][0][c]-o[c])/h)-2)}),w1=[0,1,2].map(function(c){return Math.min(n[c]-1,Math.ceil((cx[u][1][c]-o[c])/h)+2)}),mx=w1[0]-w0[0]+1,my=w1[1]-w0[1]+1,mz=w1[2]-w0[2]+1,tot=mx*my*mz,V=new Float32Array(tot).fill(1e9),S=new Float32Array(tot);
+    for(var t=0;t<T.length;t+=9){
+      tri.a.set(T[t],T[t+1],T[t+2]);tri.b.set(T[t+3],T[t+4],T[t+5]);tri.c.set(T[t+6],T[t+7],T[t+8]);if(tri.getArea()<1e-12)continue;tri.getNormal(nm);
+      var a=[0,1,2].map(function(c){return Math.max(w0[c],Math.floor((Math.min(T[t+c],T[t+3+c],T[t+6+c])-o[c])/h-1.6))}),b=[0,1,2].map(function(c){return Math.min(w1[c],Math.ceil((Math.max(T[t+c],T[t+3+c],T[t+6+c])-o[c])/h+1.6))});
+      for(k=a[2];k<=b[2];k++)for(j=a[1];j<=b[1];j++)for(i=a[0];i<=b[0];i++){
+        p.set(o[0]+i*h,o[1]+j*h,o[2]+k*h);tri.closestPointToPoint(p,q);q.subVectors(p,q);var d=q.length(),s=d>1e-9?q.dot(nm)/d:1,c=i-w0[0]+mx*(j-w0[1]+my*(k-w0[2]));
+        /* na quina, dois triângulos empatam: vale o que está mais de frente */
+        if(d<V[c]-h*1e-4){V[c]=d;S[c]=s}else if(d<V[c]+h*1e-4&&Math.abs(s)>Math.abs(S[c]))S[c]=s}
+    }
+    for(i=0;i<tot;i++)if(V[i]<1e8&&S[i]<0)V[i]=-V[i];
+    /* o que ninguém alcançou é fora se dá pra chegar pela borda; senão é miolo */
+    var fila=[],v=new Uint8Array(tot),x,y,z;for(z=0;z<mz;z++)for(y=0;y<my;y++)for(x=0;x<mx;x++)if(!x||!y||!z||x===mx-1||y===my-1||z===mz-1){var c0=x+mx*(y+my*z);if(V[c0]>1e8){v[c0]=1;fila.push(c0)}}
+    while(fila.length){var c1=fila.pop();x=c1%mx;y=((c1/mx)|0)%my;z=(c1/mx/my)|0;[[x-1,y,z],[x+1,y,z],[x,y-1,z],[x,y+1,z],[x,y,z-1],[x,y,z+1]].forEach(function(w){if(w[0]<0||w[1]<0||w[2]<0||w[0]>=mx||w[1]>=my||w[2]>=mz)return;var e=w[0]+mx*(w[1]+my*w[2]);if(!v[e]&&V[e]>1e8){v[e]=1;fila.push(e)}})}
+    for(z=0;z<mz;z++)for(y=0;y<my;y++)for(x=0;x<mx;x++){i=x+mx*(y+my*z);var val=V[i]>1e8?v[i]?2.5*h:-2.5*h:V[i],g=x+w0[0]+nx*(y+w0[1]+ny*(z+w0[2]));if(val<R[g])R[g]=val}
+  });
+  return {V:R,o:o,n:n,h:h,topo:hi[1],base:lo[1]};
+}
+var panoCache={},panoKeys=[];
+/* o: {LX,LZ,redondo,rig,atrito,pin,franzir,vento,chao,niveis,semente,esp,m4 (de onde parte)}, G = campo da peça embaixo */
+function tecer(o,G){
+  var sm=o.semente,rnd=function(){sm=sm*16807%2147483647;return sm/2147483647-.5},P,Q,n0,m0,V=G&&G.V,gx=G&&G.n[0],gy=G&&G.n[1],gz=G&&G.n[2],gh=G&&G.h,go=G&&G.o,ondas=Math.max(3,Math.round(o.LX*(.35+o.franzir)/.13)),r=o.esp/2+.0025;
+  /* cantos: do quadrado ao círculo, sem serrilhar a borda */
+  var rx=function(u,v){return u*(1-o.redondo+o.redondo*Math.sqrt(1-v*v/2))},rz=function(u,v){return v*(1-o.redondo+o.redondo*Math.sqrt(1-u*u/2))};
+  o.niveis.forEach(function(nv,q){
+    var n=nv[0],m=nv[1],N=n*m,A=new Float64Array(N*3),D=new Float64Array(N*2),W=new Float64Array(N).fill(1),i,j,k,c,v3=new THREE.Vector3();
+    for(j=0;j<m;j++)for(i=0;i<n;i++){
+      k=j*n+i;var u=i/(n-1)*2-1,v=j/(m-1)*2-1,x=rx(u,v)*o.LX/2,z=rz(u,v)*o.LZ/2;D[k*2]=x;D[k*2+1]=z;
+      if(!q){v3.set(x*(1-o.franzir),o.franzir?Math.sin((i/(n-1))*ondas*Math.PI*2)*o.LX*(1-o.franzir)/ondas*.42*Math.sqrt(o.franzir):0,z).applyMatrix4(o.m4);A[k*3]=v3.x+rnd()*.002;A[k*3+1]=v3.y+rnd()*.003;A[k*3+2]=v3.z+rnd()*.002}
+      else{var X=i/(n-1)*(n0-1),Y=j/(m-1)*(m0-1),I=Math.min(n0-2,X|0),J=Math.min(m0-2,Y|0),a=X-I,b=Y-J;for(c=0;c<3;c++)A[k*3+c]=(P[(J*n0+I)*3+c]*(1-a)+P[(J*n0+I+1)*3+c]*a)*(1-b)+(P[((J+1)*n0+I)*3+c]*(1-a)+P[((J+1)*n0+I+1)*3+c]*a)*b+rnd()*o.LX/n*.02}
+    }
+    o.pin.forEach(function(p){if(p==='cima')for(i=0;i<n;i++)W[i]=0;else W[Math.round(clamp01(p[1])*(m-1))*n+Math.round(clamp01(p[0])*(n-1))]=0});
+    P=A;Q=P.slice();n0=n;m0=m;
+    var ea=[],eb=[],ed=[],ew=[],liga=function(a,b,w){if(!W[a]&&!W[b])return;ea.push(a);eb.push(b);ed.push(Math.hypot(D[a*2]-D[b*2],D[a*2+1]-D[b*2+1]));ew.push(w)};
+    for(var par=0;par<2;par++)for(j=0;j<m;j++)for(i=par;i+1<n;i+=2)liga(j*n+i,j*n+i+1,1);for(par=0;par<2;par++)for(j=par;j+1<m;j+=2)for(i=0;i<n;i++)liga(j*n+i,j*n+i+n,1);
+    for(j=0;j+1<m;j++)for(i=0;i+1<n;i++){liga(j*n+i,j*n+i+n+1,.35);liga(j*n+i+1,j*n+i+n,.35)}
+    /* dobrar custa: molas entre pontos distantes, que só empurram. É a rigidez do tecido */
+    var fio=ea.length,rg=.012+.5*o.rig*o.rig;(o.rig>.55?[2,4,8]:[2,4]).forEach(function(s,z){var w=rg/(1+.6*z);for(j=0;j<m;j++)for(i=0;i<n;i++){if(i+s<n)liga(j*n+i,j*n+i+s,w);if(j+s<m)liga(j*n+i,(j+s)*n+i,w)}});
+    /* ninguém fica mais longe do ponto preso do que o tecido alcança: sem isto, cortina comprida estica feito borracha */
+    var ps=[],pd=new Int32Array(N).fill(-1),pl=new Float64Array(N);for(k=0;k<N;k++)if(!W[k])ps.push(k);
+    if(ps.length)for(k=0;k<N;k++)if(W[k]){var mn=1e9;for(c=0;c<ps.length;c++){var ds=Math.hypot(D[k*2]-D[ps[c]*2],D[k*2+1]-D[ps[c]*2+1]);if(ds<mn){mn=ds;pd[k]=ps[c]}}pl[k]=mn*1.01}
+    var Ea=Int32Array.from(ea),Eb=Int32Array.from(eb),Ed=Float64Array.from(ed),Ew=Float64Array.from(ew),E=Ea.length,dt=q?1/140:1/80,/* a forma sai da malha grossa; com o peso cheio, a fina estica antes de conseguir corrigir */g=[o.vento[0]*2,o.vento[1]*2-9.8,o.vento[2]*2].map(function(v){return v*dt*dt*[1,.3,.14][Math.min(q,2)]}),sopra=Math.hypot(o.vento[0],o.vento[1],o.vento[2])>0;
+    var fim=q===o.niveis.length-1?12:24;/* últimos passos: só acerta o comprimento dos fios, sem peso */
+    for(var p=0;p<nv[2]+fim;p++){
+      var am=p>nv[2]*.72?.9:.985,so=p>=nv[2];
+      for(k=0;k<N;k++){if(!W[k]||so)continue;var raj=sopra?.75+.35*Math.sin(P[k*3]*7+P[k*3+1]*5+p*.09)+.25*Math.sin(P[k*3+2]*9-P[k*3+1]*8+p*.05):1;for(c=0;c<3;c++){var y=k*3+c,vv=(P[y]-Q[y])*am;Q[y]=P[y];P[y]+=vv+(c===1?g[1]:g[c]*raj)}}
+      for(var it=0;it<nv[3]+(so?8:0);it++){
+        for(var e=0,ee=so?fio:E;e<ee;e++){
+          i=Ea[e];j=Eb[e];var ax=i*3,bx=j*3,dx=P[bx]-P[ax],dy=P[bx+1]-P[ax+1],dz=P[bx+2]-P[ax+2],l=Math.sqrt(dx*dx+dy*dy+dz*dz)||1e-9;if(e>=fio&&l>Ed[e])continue;
+          var s=(l-Ed[e])/l*Ew[e]/(W[i]+W[j]),wa=s*W[i],wb=s*W[j];P[ax]+=dx*wa;P[ax+1]+=dy*wa;P[ax+2]+=dz*wa;P[bx]-=dx*wb;P[bx+1]-=dy*wb;P[bx+2]-=dz*wb;
+        }
+        for(k=0;k<N;k++){
+          if(!W[k])continue;var t=k*3;
+          if(pd[k]>=0){var pp=pd[k]*3,ux=P[t]-P[pp],uy=P[t+1]-P[pp+1],uz=P[t+2]-P[pp+2],ul=Math.sqrt(ux*ux+uy*uy+uz*uz);if(ul>pl[k]){var uf=pl[k]/ul;P[t]=P[pp]+ux*uf;P[t+1]=P[pp+1]+uy*uf;P[t+2]=P[pp+2]+uz*uf}}
+          if(V){
+            var fx=(P[t]-go[0])/gh,fy=(P[t+1]-go[1])/gh,fz=(P[t+2]-go[2])/gh,ix=fx|0,iy=fy|0,iz=fz|0;
+            if(fx>0&&fy>0&&fz>0&&ix<gx-1&&iy<gy-1&&iz<gz-1){
+              fx-=ix;fy-=iy;fz-=iz;var b0=ix+gx*(iy+gy*iz),a00=V[b0],a10=V[b0+1],a01=V[b0+gx],a11=V[b0+gx+1],b1=b0+gx*gy,c00=V[b1],c10=V[b1+1],c01=V[b1+gx],c11=V[b1+gx+1],
+                m0_=a00+(a10-a00)*fx,m1=a01+(a11-a01)*fx,m2=c00+(c10-c00)*fx,m3=c01+(c11-c01)*fx,f0=m0_+(m1-m0_)*fy,f1=m2+(m3-m2)*fy,dd=f0+(f1-f0)*fz;
+              if(dd<r){
+                var nX=((a10-a00)*(1-fy)+(a11-a01)*fy)*(1-fz)+((c10-c00)*(1-fy)+(c11-c01)*fy)*fz,nY=(m1-m0_)*(1-fz)+(m3-m2)*fz,nZ=f1-f0,nl=Math.sqrt(nX*nX+nY*nY+nZ*nZ)||1e-9,em=Math.min(r-dd,gh*.8)/nl;
+                P[t]+=nX*em;P[t+1]+=nY*em;P[t+2]+=nZ*em;for(c=0;c<3;c++)Q[t+c]+=(P[t+c]-Q[t+c])*o.atrito*.35;
+              }
+            }
+          }
+          if(o.chao!=null&&P[t+1]<o.chao+r){P[t+1]=o.chao+r;Q[t]+=(P[t]-Q[t])*o.atrito;Q[t+2]+=(P[t+2]-Q[t+2])*o.atrito}
+        }
+      }
+    }
+  });
+  /* alisada final: o tecido não copia as facetas da peça de baixo */
+  for(var z=0;z<4;z++){var R=P.slice();for(var j=0;j<m0;j++)for(var i=0;i<n0;i++){if(o.pin.length&&(j===0||j===m0-1||i===0||i===n0-1))continue;var k=(j*n0+i)*3,li=i>0&&i<n0-1,lj=j>0&&j<m0-1;for(var c=0;c<3;c++){var s=0,q=0;if(li){s+=P[k-3+c]+P[k+3+c];q+=2}if(lj){s+=P[k-n0*3+c]+P[k+n0*3+c];q+=2}if(q)R[k+c]=P[k+c]*.5+s/q*.5}if(o.chao!=null&&R[k+1]<o.chao+r)R[k+1]=o.chao+r}P=R}
+  return {P:P,n:n0,m:m0};
+}
+/* alvos: objetos já montados no mesmo grupo. A conta é nas coordenadas do grupo, e volta pras da peça no fim */
+function pano(p,mk,alvos,seed,warns){
+  var quem='"'+(p.nome||'pano')+'"',ta=Array.isArray(p.tamanho)?p.tamanho:[p.tamanho,p.tamanho],LX=Math.max(.02,num(ta[0],1)),LZ=Math.max(.02,num(ta[1],LX)),T=[],G=null,red=p.redondo===true?1:clamp01(num(p.redondo,0)),pr=p.preso,pin=[],rot=arr3(p.rot,0),es=p.escala!=null&&!Array.isArray(p.escala)?num(p.escala,1)||1:1;
+  if(pr==='cima')pin=['cima'];else if(pr==='cantos')pin=[[0,0],[1,0]];else if(Array.isArray(pr))pin=pr.filter(function(q){return Array.isArray(q)&&q.length>1}).map(function(q){return [num(q[0],0),num(q[1],0)]});else if(pr!=null)warns.push(quem+': "preso" é "cima", "cantos" ou uma lista de [u,v] de 0 a 1.');
+  alvos.forEach(function(al){al.updateMatrix();localMeshes(al).forEach(function(q){var mx=al.matrix.clone().multiply(q.mat),gp=q.m.geometry.attributes.position,ix=q.m.geometry.index,c=ix?ix.count:gp.count,v=new THREE.Vector3(),vira=mx.determinant()<0,U=[];if(q.m.userData.mechas||q.m.userData.pano)return;for(var i=0;i+2<c;i+=3)(vira?[0,2,1]:[0,1,2]).forEach(function(k){v.fromBufferAttribute(gp,ix?ix.getX(i+k):i+k).applyMatrix4(mx);U.push(v.x,v.y,v.z)});if(U.length)T.push(U)})});
+  if(T.length)G=campoSolido(T);
+  var pos=arr3(p.pos,0),esp=Math.max(0,num(p.espessura,.003)),vento=arr3(p.vento,0),det=Math.max(.4,Math.min(2,num(p.detalhe,1)));
+  /* sem altura dada, parte logo acima da peça */
+  var de=pos.slice();if(G&&!(Array.isArray(p.pos)&&num(p.pos[1],0)>0)&&!pin.length)de[1]=G.topo+esp+.012;
+  var m4=new THREE.Matrix4().compose(new THREE.Vector3().fromArray(de),new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(rot[0]),rad(rot[1]),rad(rot[2]))),new THREE.Vector3(es,es,es)),
+    niveis=[[34,250,26],[66,150,18],[106,90,14]].map(function(q){var g=q[0]*Math.sqrt(det),a=LX>=LZ?1:LX/LZ,b=LX>=LZ?LZ/LX:1;return [Math.max(5,Math.round(g*a)),Math.max(5,Math.round(g*b)),q[1],q[2]]}),
+    o={LX:LX*es,LZ:LZ*es,redondo:red,rig:clamp01(num(p.rigidez,.12)),atrito:clamp01(num(p.atrito,.75)),pin:pin,franzir:Math.min(.85,clamp01(num(p.franzir,0))),vento:vento,chao:p.chao===false?null:num(p.chao,0),niveis:niveis,semente:Math.max(1,Math.round(num(p.semente,3))),esp:esp,m4:m4};
+  o.LX/=1;var i,h=2166136261;T.forEach(function(U){for(var i=0;i<U.length;i+=7)h=Math.imul(h^Math.round(U[i]*1e4),16777619)>>>0});
+  var chave=JSON.stringify([o.LX,o.LZ,red,o.rig,o.atrito,pin,o.franzir,vento,o.chao,niveis,o.semente,esp,m4.elements,T.length,h]),R=panoCache[chave];
+  if(es!==1){o.m4=m4.clone().multiply(new THREE.Matrix4().makeScale(1/es,1/es,1/es))}
+  if(!R){R=panoCache[chave]=tecer(o,G);panoKeys.push(chave);if(panoKeys.length>16)delete panoCache[panoKeys.shift()]}
+  var n=R.n,m=R.m,N=n*m,I=[],j,k,volta=new THREE.Matrix4().compose(new THREE.Vector3().fromArray(pos),new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(rot[0]),rad(rot[1]),rad(rot[2]))),new THREE.Vector3(es,es,es)).invert(),g=new THREE.BufferGeometry();
+  for(j=0;j+1<m;j++)for(i=0;i+1<n;i++){k=j*n+i;I.push(k,k+n,k+1,k+1,k+n,k+n+1)}
+  g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(R.P),3));g.setIndex(I);g.computeVertexNormals();
+  var A=g.attributes.position.array,B=g.attributes.normal.array,F=esp>0?2:1,X=new Float32Array(N*3*F),Y=new Float32Array(N*3*F),U=new Float32Array(N*2*F),v=new THREE.Vector3(),J=I.slice();
+  for(k=0;k<N;k++)for(var f=0;f<F;f++){var w=(f*N+k)*3,sg=f?-1:1;for(var c=0;c<3;c++){X[w+c]=A[k*3+c]+B[k*3+c]*sg*esp/2;Y[w+c]=B[k*3+c]*sg}U[(f*N+k)*2]=k%n/(n-1)*LX;U[(f*N+k)*2+1]=(1-Math.floor(k/n)/(m-1))*LZ}
+  if(F>1){
+    for(i=0;i<I.length;i+=3)J.push(I[i]+N,I[i+2]+N,I[i+1]+N);
+    /* a barra fecha as duas faces */
+    var bd=[];for(i=0;i<n;i++)bd.push(i);for(j=1;j<m;j++)bd.push(j*n+n-1);for(i=n-2;i>=0;i--)bd.push((m-1)*n+i);for(j=m-2;j>0;j--)bd.push(j*n);
+    bd.forEach(function(a,q){var b=bd[(q+1)%bd.length];J.push(a,b,a+N,b,b+N,a+N)});
+  }
+  var L=new THREE.BufferGeometry();L.setAttribute('position',new THREE.BufferAttribute(X,3));L.setAttribute('normal',new THREE.BufferAttribute(Y,3));L.setAttribute('uv',new THREE.BufferAttribute(U,2));L.setIndex(J);L.applyMatrix4(volta);g.dispose();
+  var o3=new THREE.Mesh(L,getMat(mk));o3.userData.pano={n:n,m:m};return o3;
+}
 function acharAlvo(list,nome){var i=list.findIndex(function(p){return p&&p.nome===nome});return i>=0?i:list.findIndex(function(p){return p&&p.nome&&slug(p.nome)===slug(nome)})}
+function alvosDe(nomes,list,parent,base,p,warns,rep){
+  var R=[];[].concat(nomes==null?[]:nomes).forEach(function(q){var ia=acharAlvo(list||[],q),ch=ia<0||list[ia]===p?null:(base||[]).concat(ia).join('.'),l=ch==null?[]:parent.children.filter(function(o){return o.userData.pkey===ch});if(!l.length&&!rep)warns.push('"'+(p.nome||'pano')+'": não achei "'+q+'" no mesmo grupo pra cair em cima.');R=R.concat(l)});return R;
+}
 function ordemAlvo(list){
   var r=[],v={};
-  function vai(k){if(v[k])return;v[k]=1;var a=list[k]&&list[k].distribuir&&list[k].distribuir.alvo;if(a!=null){var j=acharAlvo(list,a);if(j>=0)vai(j)}r.push(k)}
+  function vai(k){if(v[k])return;v[k]=1;var a=[].concat(list[k]&&list[k].distribuir&&list[k].distribuir.alvo,list[k]&&list[k].tipo==='pano'?list[k].sobre:null);a.forEach(function(a){if(a==null)return;var j=acharAlvo(list,a);if(j>=0)vai(j)});r.push(k)}
   list.forEach(function(_,k){vai(k)});return r;
 }
 /* Giro de quem segue uma curva, sem tombar de lado: o "lado" da peça fica na horizontal, e num trecho a pino vale o de antes */
@@ -2091,7 +2204,7 @@ function centrarExtrusoes(spec){
 }
 /* Hierarquia: tipo "grupo" tem "partes" (filhos) e transformação própria (pos/rot/escala); filhos usam coordenadas locais do grupo.
    Todo nó leva userData.idx = índice da peça de nível raiz, então clicar em qualquer filho seleciona o grupo inteiro. */
-var MAXNOS=600,MAXPROF=6,MAXMALHAS=4000,MAXTRI=500000,TIPOS='caixa cilindro cone esfera toro folhagem organico massa humano curva cinta decalque tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha varredura grade tela led vidro extrusao'.split(' ');
+var MAXNOS=600,MAXPROF=6,MAXMALHAS=4000,MAXTRI=500000,TIPOS='caixa cilindro cone esfera toro folhagem organico massa humano curva cinta decalque tronco folha folhas rocha contorno grupo afunilada almofada moldura engrenagem rachada lamina aneis malha varredura grade tela led vidro extrusao pano'.split(' ');
 function buildList(list,parent,ctx,top,base){
   list=Array.isArray(list)?list:[];
   ordemAlvo(list).forEach(function(k){
@@ -2122,7 +2235,7 @@ function buildList(list,parent,ctx,top,base){
           if(ctx.prof>=MAXPROF)throw new Error('grupos aninhados demais (máx. '+MAXPROF+')');
           o=new THREE.Group();var old=ctx.mat,oldF=ctx.fac,oldV=ctx.vc,oldM=ctx.mn;ctx.mat=mref;ctx.fac=fac;ctx.vc=vc;ctx.mn=mn;ctx.prof++;
           try{buildList(p.partes,o,ctx,ti,pth)}finally{ctx.prof--;ctx.mat=old;ctx.fac=oldF;ctx.vc=oldV;ctx.mn=oldM}
-        }else o=t==='extrusao'?makeExtrusion(p,mk,lados):t==='humano'?humano(p,mk,idx,i?[]:ctx.warns):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
+        }else o=t==='pano'?pano(p,mk,alvosDe(p.sobre,list,parent,base,p,ctx.warns,i),0,i?[]:ctx.warns):t==='extrusao'?makeExtrusion(p,mk,lados):t==='humano'?humano(p,mk,idx,i?[]:ctx.warns):t==='rachada'?makeCracked(p,mk,p.miolo==null||typeof p.miolo==='string'&&p.miolo.charAt(0)!=='#'&&!MATDEF[p.miolo]?'lava':matKey(p.miolo,idx+'m',ctx.warns),p.semente!=null?num(p.semente,1):idx*1.731+13):makePart(t,dim,lados,ch,mk,p.borda==='redonda',p.semente!=null?num(p.semente,1)+i*.417:idx*1.731+i*.417+13,t==='organico'&&ff!=null&&!p.facetado&&p.facetado!==false?Object.assign({},p,{facetado:true}):p);
         var sem=(p.semente!=null?num(p.semente,1):idx*1.731+13)+i*.417,txm=!grupo&&!SEMFACE_COR[t]&&mk&&MATDEF[mk]&&MATDEF[mk].tx,modo=ENROLA[t]||'plano',msz=num(mo.tamanho,0),pel=!grupo&&p.pelo&&!SEMFACE_COR[t]&&!p.voxelizar?lerPelo(p):null;
         if(pel&&!txm&&mk)txm={tipo:'pelo',img:false,escala:TEXTURAS.pelo.escala,forca:1,giro:false,semente:91,auto:false,relevo:.5};
         if(txm&&txm.tipo==='pelo')modo={pelo:pel||lerPelo({pelo:true})};

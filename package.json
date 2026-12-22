@@ -6,8 +6,9 @@
     "start": "next dev -p 5180",
     "build": "next build",
     "guia": "node scripts/guia.mjs",
+    "comparar": "node scripts/comparar.mjs",
     "publicar": "node --env-file-if-exists=.env.local scripts/publicar.mjs",
-    "test": "node test/guia.mjs && node test/motor.mjs && node test/operadores.mjs && node test/humano.mjs && node test/booleana.mjs && node test/textura.mjs && node test/relevo.mjs && node test/arranhoes.mjs && node test/sombra.mjs && node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/png.mjs && node test/desenho.mjs && node test/gpt.mjs && node test/pasta.mjs && node test/export.mjs && node test/export.mjs --stub && npm run test:mcp",
+    "test": "node test/guia.mjs && node test/motor.mjs && node test/operadores.mjs && node test/humano.mjs && node test/comparar.mjs && node test/booleana.mjs && node test/textura.mjs && node test/relevo.mjs && node test/arranhoes.mjs && node test/sombra.mjs && node test/patch.mjs && node test/anim.mjs && node test/rachada.mjs && node test/png.mjs && node test/desenho.mjs && node test/gpt.mjs && node test/pasta.mjs && node test/export.mjs && node test/export.mjs --stub && npm run test:mcp",
     "test:mcp": "next build && node test/mcp.mjs"
   },
   "devDependencies": {

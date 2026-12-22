@@ -1,7 +1,7 @@
 ---
 nome: Construção
 para: casa, torre, ponte, loja, cenário
-usa: grade, decalque, rocha
+usa: grade, decalque, rocha, pano
 ---
 
 ## Peças
