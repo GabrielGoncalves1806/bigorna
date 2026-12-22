@@ -153,7 +153,7 @@ try {
     await apply({ nome: 'eixo', partes: [{ nome: 'chao', tipo: 'caixa', tamanho: [2, .05, 2], pos: [0, .025, 0] }, peca] }); await page.click('#tFit'); await frame(); await pick('x'); const on0 = await page.evaluate(() => __root.getObjectByName('x').getWorldPosition(new THREE.Vector3()).toArray());
     await pull('x', e); const dif = await page.evaluate(a => { __root.updateMatrixWorld(true); return __root.getObjectByName('x').getWorldPosition(new THREE.Vector3()).toArray().map((v, i) => v - a[i]) }, on0), k = e.indexOf(1); is(dif[k] > .02 && dif.every((v, i) => i === k || Math.abs(v) < 1e-3), `${nome}: seta ${cor} anda em ${cor}`, dif);
   }
-  is((await page.$eval('link[rel=icon]', l => l.href)).startsWith('data:image/svg+xml') && await page.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r(i.width > 0); i.onerror = () => r(false); i.src = document.querySelector('link[rel=icon]').href })), 'aba do navegador tem ícone');
+  is((await page.$eval('head > link[rel=icon]', l => l.href)).startsWith('data:image/svg+xml') && await page.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r(i.width > 0); i.onerror = () => r(false); i.src = document.querySelector('link[rel=icon]').href })), 'aba do navegador tem ícone, e no head: no body o Chrome ignora');
 
   console.log('clicar direto na peça');
   await apply(readFileSync(resolve(here, '../exemplos/pulverizador_v3.spec.json'), 'utf8')); await page.click('#tFit'); await frame(); await page.mouse.click(700, 860); await frame();
